@@ -224,15 +224,43 @@ function submitLockActivationCode() {
   if (!activateWithCode(inp?.value)) toast('كود التفعيل غير صحيح', true);
 }
 
-// ==================== NAVIGATION ====================
+// ==================== NAVIGATION (CASHIER-FIRST ARCHITECTURE) ====================
+function openCashierScreen() {
+  document.getElementById('tab-pos')?.classList.remove('hidden');
+  document.getElementById('mgmtHeader')?.classList.add('hidden');
+  document.getElementById('mgmtContainer')?.classList.add('hidden');
+  document.getElementById('mgmtNav')?.classList.add('hidden');
+  document.body.style.paddingBottom = '0px';
+  renderPosAll();
+  setTimeout(() => document.getElementById('posBarcodeInput')?.focus(), 60);
+}
+
+function exitCashierToMgmt(tab = 'items') {
+  document.getElementById('tab-pos')?.classList.add('hidden');
+  document.getElementById('mgmtHeader')?.classList.remove('hidden');
+  document.getElementById('mgmtContainer')?.classList.remove('hidden');
+  document.getElementById('mgmtNav')?.classList.remove('hidden');
+  document.body.style.paddingBottom = '86px';
+  switchTab(tab);
+}
+
 function switchTab(tab) {
-  ['pos', 'items', 'finance', 'reports', 'settings'].forEach(t => {
+  if (tab === 'pos') {
+    openCashierScreen();
+    return;
+  }
+  document.getElementById('tab-pos')?.classList.add('hidden');
+  document.getElementById('mgmtHeader')?.classList.remove('hidden');
+  document.getElementById('mgmtContainer')?.classList.remove('hidden');
+  document.getElementById('mgmtNav')?.classList.remove('hidden');
+  document.body.style.paddingBottom = '86px';
+
+  ['items', 'finance', 'reports', 'settings'].forEach(t => {
     document.getElementById(`tab-${t}`)?.classList.toggle('hidden', t !== tab);
     document.getElementById(`nav-${t}`)?.classList.toggle('active', t === tab);
   });
   const strip = document.getElementById('dashSummaryStrip');
-  if (strip) strip.classList.toggle('hidden', tab === 'pos' || tab === 'settings');
-  if (tab === 'pos') renderPosAll();
+  if (strip) strip.classList.toggle('hidden', tab === 'settings');
   if (tab === 'items') renderItemsList();
   if (tab === 'finance') renderFinanceTab();
   if (tab === 'reports') renderReports();
@@ -536,9 +564,9 @@ function renderPosAll() {
   // Tabs
   const tabsEl = document.getElementById('posCustomerTabs');
   tabsEl.innerHTML = customerCarts.map(c => `
-    <button onclick="switchCustomerCart('${c.id}')" class="tab-pill ${c.id === activeCartId ? 'active' : 'bg-slate-100 text-slate-700'} px-3 py-1.5 rounded-xl border text-sm font-extrabold flex items-center gap-1.5">
+    <button onclick="switchCustomerCart('${c.id}')" class="px-3.5 py-2 rounded-xl border text-base font-black shrink-0 flex items-center gap-2 transition active:scale-95 ${c.id === activeCartId ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-emerald-900 text-emerald-100 border-emerald-700 hover:bg-emerald-800'}">
       <span>${esc(c.label)} (${c.lines.length})</span>
-      ${customerCarts.length > 1 ? `<span onclick="closeCustomerCart('${c.id}', event)" class="opacity-70 hover:opacity-100">×</span>` : ''}
+      ${customerCarts.length > 1 ? `<span onclick="closeCustomerCart('${c.id}', event)" class="opacity-75 hover:opacity-100 font-black px-1">×</span>` : ''}
     </button>
   `).join('');
 
@@ -547,7 +575,7 @@ function renderPosAll() {
   document.getElementById('posCurrency').value = cart.currency;
   document.getElementById('posDiscountMode').value = cart.discountMode;
   document.getElementById('posDiscountValue').value = cart.discountValue || '';
-  document.getElementById('posNote').value = cart.note || '';
+  const _pn = document.getElementById('posNote'); if (_pn) _pn.value = cart.note || '';
 
   // Party options
   const partySel = document.getElementById('posPartyId');
@@ -569,6 +597,14 @@ function updateActiveCartMeta() {
   cart.payMode = document.getElementById('posPayMode').value;
   cart.currency = document.getElementById('posCurrency').value;
   cart.partyId = document.getElementById('posPartyId').value;
+  const partySel = document.getElementById('posPartyId');
+  if (partySel) {
+    partySel.classList.toggle('border-amber-500', cart.payMode === 'credit');
+    partySel.classList.toggle('bg-amber-50', cart.payMode === 'credit');
+    if (partySel.options[0]) {
+      partySel.options[0].textContent = cart.payMode === 'credit' ? 'اختر الطرف (مطلوب للآجل)...' : 'زبون نقدي / عام';
+    }
+  }
   if (prevCur !== cart.currency) {
     cart.lines.forEach(l => {
       const it = state.items.find(x => x.id === l.itemId);
@@ -667,27 +703,35 @@ function renderPosLines() {
   document.getElementById('posLineCount').textContent = cart.lines.length;
   const container = document.getElementById('posCartLines');
   if (!cart.lines.length) {
-    container.innerHTML = `<div class="text-center text-sm text-slate-400 py-6 font-bold">السلة فارغة — امسح باركود بالليزر أو اختر مادة</div>`;
+    container.innerHTML = `
+      <div class="rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 text-center py-12 px-4">
+        <div class="text-4xl mb-2">🛒</div>
+        <div class="text-lg font-black text-slate-600">الفاتورة فارغة</div>
+        <div class="text-base text-slate-400 font-bold mt-1">امسح الباركود بالليزر أو اكتب اسم المادة بالأعلى</div>
+      </div>`;
   } else {
     container.innerHTML = cart.lines.map((l, idx) => `
-      <div class="flex items-center gap-2.5 p-3 rounded-2xl bg-white border-2 border-slate-200 shadow-sm">
-        <div class="flex-1 min-w-0">
-          <div class="font-black text-lg text-slate-950 leading-snug">${esc(l.name)}</div>
-          <div class="flex items-center gap-1.5 mt-1">
+      <div class="p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="font-black text-xl text-slate-950 leading-snug flex-1">${esc(l.name)}</div>
+          <button onclick="removeCartLine(${idx})" title="حذف البند"
+            class="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-black text-lg flex items-center justify-center shrink-0 active:scale-95">🗑️</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5">
             <span class="text-sm text-slate-500 font-bold">السعر:</span>
             <input type="number" step="any" value="${l.unitPrice}" onchange="updateCartLine(${idx},'unitPrice',this.value)"
-              class="soft-input num w-24 py-1 px-2 text-sm" />
+              class="soft-input num w-28 py-2 px-2.5 text-lg font-black" />
           </div>
-        </div>
-        <div class="flex items-center gap-1">
-          <button onclick="stepCartQty(${idx}, -1)" class="w-8 h-8 rounded-xl bg-slate-200 font-black">-</button>
-          <input type="number" step="any" value="${l.qty}" onchange="updateCartLine(${idx},'qty',this.value)"
-            class="soft-input num w-14 py-1 px-1 text-center text-sm" />
-          <button onclick="stepCartQty(${idx}, 1)" class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-900 font-black">+</button>
-        </div>
-        <div class="text-left min-w-[72px]">
-          <div class="num font-black text-sm text-emerald-800">${fmtMoney(l.qty * l.unitPrice, cart.currency)}</div>
-          <button onclick="removeCartLine(${idx})" class="text-xs font-bold text-rose-600">حذف</button>
+          <div class="flex items-center gap-1.5">
+            <button onclick="stepCartQty(${idx}, -1)" class="w-11 h-11 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-black text-2xl active:scale-95">−</button>
+            <input type="number" step="any" value="${l.qty}" onchange="updateCartLine(${idx},'qty',this.value)"
+              class="soft-input num w-16 py-2 px-1 text-center text-lg font-black" />
+            <button onclick="stepCartQty(${idx}, 1)" class="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-2xl active:scale-95">+</button>
+          </div>
+          <div class="num font-black text-xl text-emerald-700 min-w-[90px] text-left">
+            ${fmtMoney(l.qty * l.unitPrice, cart.currency)}
+          </div>
         </div>
       </div>
     `).join('');
@@ -720,7 +764,7 @@ function clearActiveCart() {
   cart.discountValue = 0;
   cart.note = '';
   document.getElementById('posDiscountValue').value = '';
-  document.getElementById('posNote').value = '';
+  const _pn2 = document.getElementById('posNote'); if (_pn2) _pn2.value = '';
   renderPosLines();
 }
 
@@ -1765,7 +1809,7 @@ window.addEventListener('DOMContentLoaded', () => {
   loadState();
   checkTrialAndLicense();
   refreshDashboardTop();
-  renderPosAll();
+  openCashierScreen();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   }
