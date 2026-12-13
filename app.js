@@ -24,7 +24,9 @@ let state = {
     shopName: 'المحاسب برو — ماركت',
     exchangeRate: 15000,
     defaultCurrency: 'SYP',
-    categories: [...DEFAULT_CATEGORIES]
+    categories: [...DEFAULT_CATEGORIES],
+    printerWidth: '80mm',
+    receiptFooter: 'شكراً لزيارتكم — أهلاً وسهلاً'
   },
   cashbox: { USD: 0, SYP: 0 },
   items: [],       // { id, name, category, unit, barcodes:[], costPrice, costCurrency, sellPrice, sellCurrency, stock, minStock }
@@ -208,12 +210,12 @@ function submitSettingsActivationCode() {
   if (activateWithCode(inp?.value)) {
     if (msg) {
       msg.textContent = '✅ النسخة مفعلة بالكامل!';
-      msg.className = 'text-center text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl p-2';
+      msg.className = 'text-center text-sm font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl p-2';
       msg.classList.remove('hidden');
     }
   } else if (msg) {
     msg.textContent = '❌ كود التفعيل غير صحيح.';
-    msg.className = 'text-center text-xs font-extrabold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2';
+    msg.className = 'text-center text-sm font-extrabold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2';
     msg.classList.remove('hidden');
   }
 }
@@ -301,10 +303,22 @@ function handlePosBarcodeKeydown(e) {
   }
 }
 
+function normalizeBarcodeStr(code) {
+  return toEnDigits(String(code ?? '')).replace(/[\u200B-\u200D\uFEFF\s]/g, '').trim().toLowerCase();
+}
+function barcodesMatch(a, b) {
+  const na = normalizeBarcodeStr(a);
+  const nb = normalizeBarcodeStr(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  // Handle EAN-13 vs UPC-A leading zero difference
+  if (na.replace(/^0+/, '') === nb.replace(/^0+/, '') && na.replace(/^0+/, '').length >= 6) return true;
+  return false;
+}
 function findItemByBarcode(code) {
-  const clean = toEnDigits(code).trim().toLowerCase();
+  const clean = normalizeBarcodeStr(code);
   if (!clean) return null;
-  return state.items.find(it => (it.barcodes || []).some(b => String(b).trim().toLowerCase() === clean)) || null;
+  return state.items.find(it => (it.barcodes || []).some(b => barcodesMatch(b, clean))) || null;
 }
 
 function findItemByBarcodeOrExactName(q) {
@@ -455,7 +469,7 @@ function handleLiveLaserDecode(rawCode) {
 
   const continuous = document.getElementById('laserContinuousToggle')?.checked;
   onBarcodeScanned(code, _laserTargetMode);
-  if (!continuous || _laserTargetMode !== 'pos') {
+  if (!continuous || (_laserTargetMode !== 'pos' && _laserTargetMode !== 'item_modal')) {
     closeLaserScanner();
   }
 }
@@ -520,7 +534,7 @@ function renderPosAll() {
   // Tabs
   const tabsEl = document.getElementById('posCustomerTabs');
   tabsEl.innerHTML = customerCarts.map(c => `
-    <button onclick="switchCustomerCart('${c.id}')" class="tab-pill ${c.id === activeCartId ? 'active' : 'bg-slate-100 text-slate-700'} px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5">
+    <button onclick="switchCustomerCart('${c.id}')" class="tab-pill ${c.id === activeCartId ? 'active' : 'bg-slate-100 text-slate-700'} px-3 py-1.5 rounded-xl border text-sm font-extrabold flex items-center gap-1.5">
       <span>${esc(c.label)} (${c.lines.length})</span>
       ${customerCarts.length > 1 ? `<span onclick="closeCustomerCart('${c.id}', event)" class="opacity-70 hover:opacity-100">×</span>` : ''}
     </button>
@@ -572,7 +586,7 @@ function renderPosCategoryChips() {
   const cats = ['', ...(state.settings.categories || DEFAULT_CATEGORIES)];
   document.getElementById('posCategoryChips').innerHTML = cats.map(c => `
     <button onclick="posSelectedCategory='${esc(c)}';renderPosCategoryChips();renderPosQuickGrid()"
-      class="px-3 py-1 rounded-full text-xs font-extrabold border shrink-0 ${posSelectedCategory === c ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-slate-100 text-slate-700 border-slate-200'}">
+      class="px-3 py-1 rounded-full text-sm font-extrabold border shrink-0 ${posSelectedCategory === c ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-slate-100 text-slate-700 border-slate-200'}">
       ${c || 'الكل'}
     </button>
   `).join('');
@@ -584,17 +598,17 @@ function renderPosQuickGrid() {
   const filtered = state.items.filter(it => !posSelectedCategory || it.category === posSelectedCategory).slice(0, 24);
   const grid = document.getElementById('posQuickGrid');
   if (!filtered.length) {
-    grid.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-3">أضف أصنافاً من تبويب "الأصناف" أو استوردها من Excel لتظهر هنا</div>`;
+    grid.innerHTML = `<div class="col-span-full text-center text-sm text-slate-400 py-3">أضف أصنافاً من تبويب "الأصناف" أو استوردها من Excel لتظهر هنا</div>`;
     return;
   }
   grid.innerHTML = filtered.map(it => {
     const p = isPur ? convertPrice(it.costPrice, it.costCurrency, cart.currency) : convertPrice(it.sellPrice, it.sellCurrency, cart.currency);
     return `
       <button onclick="addItemToActiveCartById('${it.id}')" class="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-right transition active:scale-95">
-        <div class="font-extrabold text-xs text-slate-900 truncate">${esc(it.name)}</div>
+        <div class="font-extrabold text-sm text-slate-900 truncate">${esc(it.name)}</div>
         <div class="flex items-center justify-between mt-1">
-          <span class="num text-xs font-black text-emerald-700">${fmtMoney(p, cart.currency)}</span>
-          <span class="num text-[11px] font-bold ${it.stock <= it.minStock ? 'text-rose-600' : 'text-slate-500'}">${it.stock}</span>
+          <span class="num text-sm font-black text-emerald-700">${fmtMoney(p, cart.currency)}</span>
+          <span class="num text-xs font-bold ${it.stock <= it.minStock ? 'text-rose-600' : 'text-slate-500'}">${it.stock}</span>
         </div>
       </button>
     `;
@@ -615,7 +629,7 @@ function renderPosSearchSuggestions() {
       class="w-full px-3 py-2 flex items-center justify-between hover:bg-emerald-50 text-right">
       <div>
         <div class="font-extrabold text-sm text-slate-900">${esc(it.name)}</div>
-        <div class="text-[11px] text-slate-500">${esc(it.category)} • مخزون: ${it.stock}</div>
+        <div class="text-xs text-slate-500">${esc(it.category)} • مخزون: ${it.stock}</div>
       </div>
       <div class="num font-black text-sm text-emerald-700">${fmtMoney(convertPrice(it.sellPrice, it.sellCurrency, cart.currency), cart.currency)}</div>
     </button>
@@ -652,13 +666,13 @@ function renderPosLines() {
     container.innerHTML = `<div class="text-center text-sm text-slate-400 py-6 font-bold">السلة فارغة — امسح باركود بالليزر أو اختر مادة</div>`;
   } else {
     container.innerHTML = cart.lines.map((l, idx) => `
-      <div class="flex items-center gap-2 p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+      <div class="flex items-center gap-2.5 p-3 rounded-2xl bg-white border-2 border-slate-200 shadow-sm">
         <div class="flex-1 min-w-0">
-          <div class="font-black text-sm text-slate-900 truncate">${esc(l.name)}</div>
+          <div class="font-black text-lg text-slate-950 leading-snug">${esc(l.name)}</div>
           <div class="flex items-center gap-1.5 mt-1">
-            <span class="text-xs text-slate-500 font-bold">السعر:</span>
+            <span class="text-sm text-slate-500 font-bold">السعر:</span>
             <input type="number" step="any" value="${l.unitPrice}" onchange="updateCartLine(${idx},'unitPrice',this.value)"
-              class="soft-input num w-24 py-1 px-2 text-xs" />
+              class="soft-input num w-24 py-1 px-2 text-sm" />
           </div>
         </div>
         <div class="flex items-center gap-1">
@@ -669,7 +683,7 @@ function renderPosLines() {
         </div>
         <div class="text-left min-w-[72px]">
           <div class="num font-black text-sm text-emerald-800">${fmtMoney(l.qty * l.unitPrice, cart.currency)}</div>
-          <button onclick="removeCartLine(${idx})" class="text-[11px] font-bold text-rose-600">حذف</button>
+          <button onclick="removeCartLine(${idx})" class="text-xs font-bold text-rose-600">حذف</button>
         </div>
       </div>
     `).join('');
@@ -855,10 +869,10 @@ function renderItemsList() {
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="font-black text-base text-slate-900">${esc(it.name)}</span>
-          <span class="text-[11px] bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded-full">${esc(it.category)}</span>
-          ${num(it.stock) <= num(it.minStock) ? `<span class="text-[11px] bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-full">نواقص</span>` : ''}
+          <span class="text-xs bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded-full">${esc(it.category)}</span>
+          ${num(it.stock) <= num(it.minStock) ? `<span class="text-xs bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-full">نواقص</span>` : ''}
         </div>
-        <div class="text-xs text-slate-600 mt-1 flex flex-wrap gap-x-3 gap-y-1">
+        <div class="text-sm text-slate-600 mt-1 flex flex-wrap gap-x-3 gap-y-1">
           <span>شراء: <b class="num">${fmtMoney(it.costPrice, it.costCurrency)}</b></span>
           <span>مبيع: <b class="num text-emerald-700">${fmtMoney(it.sellPrice, it.sellCurrency)}</b></span>
           <span>المخزون: <b class="num">${it.stock} ${esc(it.unit)}</b></span>
@@ -866,8 +880,8 @@ function renderItemsList() {
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button onclick="openItemMovementModal('${it.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">حركة</button>
-        <button onclick="openItemModal('${it.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-bold">تعديل</button>
+        <button onclick="openItemMovementModal('${it.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-sm font-bold">حركة</button>
+        <button onclick="openItemModal('${it.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 text-sm font-bold">تعديل</button>
       </div>
     </div>
   `).join('');
@@ -914,7 +928,7 @@ function removeModalBarcode(idx) {
 function renderModalBarcodes() {
   document.getElementById('itemBarcodeCount').textContent = modalBarcodesBuffer.length;
   document.getElementById('itemBarcodesPills').innerHTML = modalBarcodesBuffer.map((b, i) => `
-    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-emerald-300 text-xs font-black num">
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-emerald-300 text-sm font-black num">
       ${esc(b)}
       <button type="button" onclick="removeModalBarcode(${i})" class="text-rose-600 font-black">×</button>
     </span>
@@ -922,6 +936,8 @@ function renderModalBarcodes() {
 }
 
 function saveItemFromModal() {
+  const pendingBc = document.getElementById('itemBarcodeAddInput')?.value?.trim();
+  if (pendingBc) addBarcodeToModal();
   const name = document.getElementById('itemNameInput').value.trim();
   if (!name) return toast('أدخل اسم المادة', true);
   const editId = document.getElementById('editItemId').value;
@@ -965,7 +981,7 @@ function openItemMovementModal(itemId) {
         <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
       </div>
       <div class="text-sm font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-xl">الرصيد الحالي: ${it.stock} ${esc(it.unit)}</div>
-      <div class="max-h-72 overflow-y-auto divide-y text-xs">
+      <div class="max-h-72 overflow-y-auto divide-y text-sm">
         ${movs.length ? movs.map(m => `
           <div class="py-2 flex items-center justify-between">
             <div><b>${esc(m.kind)}</b> • <span class="num">${m.date}</span><div class="text-slate-500">${esc(m.note)}</div></div>
@@ -989,7 +1005,7 @@ function openOpeningStockModal() {
         <h3 class="font-black text-lg text-slate-900">📋 إدخال بضاعة أول المدة</h3>
         <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
       </div>
-      <p class="text-xs text-slate-600 font-bold">يضبط كمية وتكلفة المادة الافتتاحية بدون التأثير على الصندوق أو الديون.</p>
+      <p class="text-sm text-slate-600 font-bold">يضبط كمية وتكلفة المادة الافتتاحية بدون التأثير على الصندوق أو الديون.</p>
       <select id="opStockItemId" class="soft-input w-full text-sm">
         ${state.items.map(i => `<option value="${i.id}">${esc(i.name)} (حالي: ${i.stock})</option>`).join('')}
       </select>
@@ -1028,7 +1044,7 @@ function openStocktakeModal() {
       <div class="max-h-72 overflow-y-auto space-y-2">
         ${state.items.slice(0, 50).map(it => `
           <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border">
-            <div class="text-xs font-bold flex-1">${esc(it.name)}<div class="text-slate-500 num">دفتري: ${it.stock}</div></div>
+            <div class="text-sm font-bold flex-1">${esc(it.name)}<div class="text-slate-500 num">دفتري: ${it.stock}</div></div>
             <input type="number" step="any" data-st-id="${it.id}" value="${it.stock}" class="soft-input num w-24 py-1 text-sm stocktake-inp" />
           </div>
         `).join('')}
@@ -1114,8 +1130,8 @@ function buildSmartMappingUI() {
   const opts = `<option value="">-- تجاهل --</option>` + _importHeaders.map((h, i) => `<option value="${i}">${esc(h || 'عمود ' + (i + 1))}</option>`).join('');
   document.getElementById('smartImportColumnSelectors').innerHTML = fields.map(f => `
     <div>
-      <label class="text-[11px] font-bold text-slate-600">${f.label}</label>
-      <select id="mapCol_${f.key}" class="soft-input w-full text-xs py-1.5 mt-0.5">${opts}</select>
+      <label class="text-xs font-bold text-slate-600">${f.label}</label>
+      <select id="mapCol_${f.key}" class="soft-input w-full text-sm py-1.5 mt-0.5">${opts}</select>
     </div>
   `).join('');
   fields.forEach(f => { if (f.guess !== '') document.getElementById(`mapCol_${f.key}`).value = f.guess; });
@@ -1203,10 +1219,10 @@ function renderFinanceTab() {
     el.innerHTML = state.parties.map(p => `
       <div class="p-3 rounded-2xl bg-slate-50 border flex items-center justify-between gap-2">
         <div>
-          <div class="font-black text-base">${esc(p.name)} <span class="text-xs font-bold text-slate-500">(${p.role === 'supplier' ? 'مورد' : 'زبون'})</span></div>
-          <div class="text-xs text-slate-500 num">${esc(p.phone || '')}</div>
+          <div class="font-black text-base">${esc(p.name)} <span class="text-sm font-bold text-slate-500">(${p.role === 'supplier' ? 'مورد' : 'زبون'})</span></div>
+          <div class="text-sm text-slate-500 num">${esc(p.phone || '')}</div>
         </div>
-        <div class="text-left num text-xs font-black">
+        <div class="text-left num text-sm font-black">
           <div class="${p.balanceUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtMoney(p.balanceUsd, 'USD')} ${p.balanceUsd > 0 ? '(لنا)' : p.balanceUsd < 0 ? '(علينا)' : ''}</div>
           <div class="${p.balanceSyp >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtMoney(p.balanceSyp, 'SYP')} ${p.balanceSyp > 0 ? '(لنا)' : p.balanceSyp < 0 ? '(علينا)' : ''}</div>
         </div>
@@ -1217,12 +1233,12 @@ function renderFinanceTab() {
     el.innerHTML = state.expenses.map(ex => `
       <div class="p-3 rounded-2xl bg-rose-50/50 border border-rose-200 flex items-center justify-between">
         <div>
-          <div class="font-black text-sm text-rose-950">${esc(ex.category)} • <span class="num text-xs">${ex.date}</span></div>
-          <div class="text-xs text-slate-600">${esc(ex.note || '')}</div>
+          <div class="font-black text-sm text-rose-950">${esc(ex.category)} • <span class="num text-sm">${ex.date}</span></div>
+          <div class="text-sm text-slate-600">${esc(ex.note || '')}</div>
         </div>
         <div class="flex items-center gap-2">
           <span class="num font-black text-rose-700">${fmtMoney(ex.amount, ex.currency)}</span>
-          <button onclick="deleteExpense('${ex.id}')" class="text-xs text-rose-600 font-bold">حذف</button>
+          <button onclick="deleteExpense('${ex.id}')" class="text-sm text-rose-600 font-bold">حذف</button>
         </div>
       </div>
     `).join('');
@@ -1236,7 +1252,7 @@ function renderFinanceTab() {
       <div class="p-3 rounded-2xl bg-slate-50 border flex items-center justify-between text-sm">
         <div>
           <div class="font-black">${x._kind === 'opening' ? '📑 قيد افتتاحي' : (x.type === 'in' ? '➕ إيصال قبض' : '➖ إيصال دفع')} — ${esc(x.partyName || 'الصندوق')}</div>
-          <div class="text-xs text-slate-500 num">${x.date} ${x.note ? '• ' + esc(x.note) : ''}</div>
+          <div class="text-sm text-slate-500 num">${x.date} ${x.note ? '• ' + esc(x.note) : ''}</div>
         </div>
         <div class="num font-black text-emerald-800">${fmtMoney(x.amount, x.currency)}</div>
       </div>
@@ -1485,7 +1501,7 @@ function renderReports() {
   document.getElementById('pnlReportBox').innerHTML = `
     <div class="text-center border-b pb-2">
       <div class="font-black text-lg text-emerald-950">${esc(state.settings.shopName)}</div>
-      <div class="text-xs font-bold text-slate-500">تقرير الأرباح والخسائر (${fromDate} ← ${toDate})</div>
+      <div class="text-sm font-bold text-slate-500">تقرير الأرباح والخسائر (${fromDate} ← ${toDate})</div>
     </div>
     <div class="space-y-2 text-sm font-bold">
       <div class="flex justify-between"><span>إجمالي المبيعات (قبل الحسم):</span><span class="num">${fmtMoney(grossSalesUsd, 'USD')}</span></div>
@@ -1503,7 +1519,7 @@ function renderReports() {
   `;
 
   document.getElementById('recentInvoicesContainer').innerHTML = state.invoices.slice(0, 20).map(inv => `
-    <div class="p-2.5 rounded-xl bg-slate-50 border flex items-center justify-between text-xs">
+    <div class="p-2.5 rounded-xl bg-slate-50 border flex items-center justify-between text-sm">
       <div>
         <div class="font-black">${inv.docType} • ${esc(inv.partyName)}</div>
         <div class="text-slate-500 num">${inv.date} • ${inv.payMode === 'cash' ? 'نقدي' : 'ذمم'}</div>
@@ -1542,19 +1558,19 @@ function openInvoiceShareModal(inv) {
       <div id="invPrintableBox" class="bg-white p-3 rounded-2xl border space-y-2 text-sm">
         <div class="text-center border-b pb-2">
           <div class="font-black text-base">${esc(state.settings.shopName)}</div>
-          <div class="text-xs text-slate-500 num">${inv.date} • ${esc(inv.partyName)}</div>
+          <div class="text-sm text-slate-500 num">${inv.date} • ${esc(inv.partyName)}</div>
         </div>
-        <div class="space-y-1 text-xs">
+        <div class="space-y-1 text-sm">
           ${inv.lines.map(l => `<div class="flex justify-between"><span>${esc(l.name)} × ${l.qty}</span><span class="num font-bold">${fmtMoney(l.qty * l.unitPrice, inv.currency)}</span></div>`).join('')}
         </div>
-        <div class="border-t pt-2 space-y-1 text-xs font-bold">
+        <div class="border-t pt-2 space-y-1 text-sm font-bold">
           ${inv.discount > 0 ? `<div class="flex justify-between text-rose-700"><span>الحسم:</span><span class="num">${fmtMoney(inv.discount, inv.currency)}</span></div>` : ''}
           <div class="flex justify-between text-base font-black text-emerald-800"><span>الصافي:</span><span class="num">${fmtMoney(inv.finalTotal, inv.currency)}</span></div>
         </div>
       </div>
       <div class="flex gap-2">
         <button onclick="shareReportAsImage('invPrintableBox','فاتورة_${inv.id}')" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm">🖼️ صورة</button>
-        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-sm">📄 PDF</button>
+        <button onclick='printThermalReceipt(${JSON.stringify(inv).replace(/'/g, "&#39;")})' class="flex-1 py-2.5 rounded-xl bg-emerald-700 text-white font-bold text-sm">🖨️ طباعة حرارية</button>
         <button onclick="closeGenericModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 font-bold text-sm">إغلاق</button>
       </div>
     </div>
@@ -1569,12 +1585,12 @@ function openAiInvoiceModal() {
         <h3 class="font-black text-lg text-indigo-950">🤖 تفريغ فاتورة بالذكاء الاصطناعي</h3>
         <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
       </div>
-      <p class="text-xs text-slate-600 font-bold">التقط صورة أو ارفع PDF لفاتورة المورد وسنقرأ الأصناف والكميات والأسعار مباشرة إلى السلة.</p>
+      <p class="text-sm text-slate-600 font-bold">التقط صورة أو ارفع PDF لفاتورة المورد وسنقرأ الأصناف والكميات والأسعار مباشرة إلى السلة.</p>
       <label class="block p-4 rounded-2xl bg-indigo-50 border-2 border-dashed border-indigo-300 text-center cursor-pointer font-black text-indigo-800">
         📷 اختيار صورة الفاتورة أو PDF
         <input type="file" accept="image/*,application/pdf" onchange="handleAiInvoiceFile(event)" class="hidden" />
       </label>
-      <div id="aiInvoiceStatus" class="text-xs font-bold text-center text-indigo-700 hidden"></div>
+      <div id="aiInvoiceStatus" class="text-sm font-bold text-center text-indigo-700 hidden"></div>
     </div>
   `);
 }
@@ -1632,6 +1648,8 @@ function renderSettingsTab() {
   document.getElementById('setExchangeRate').value = state.settings.exchangeRate || 15000;
   document.getElementById('setDefaultCurrency').value = state.settings.defaultCurrency || 'SYP';
   document.getElementById('setCategories').value = (state.settings.categories || DEFAULT_CATEGORIES).join(', ');
+  if (document.getElementById('setPrinterWidth')) document.getElementById('setPrinterWidth').value = state.settings.printerWidth || '80mm';
+  if (document.getElementById('setReceiptFooter')) document.getElementById('setReceiptFooter').value = state.settings.receiptFooter || '';
 
   const hasNative = 'BarcodeDetector' in window;
   const hasZxing = !!(window.ZXing && window.ZXing.BrowserMultiFormatReader);
@@ -1648,6 +1666,8 @@ function saveSettings() {
   state.settings.defaultCurrency = document.getElementById('setDefaultCurrency').value;
   const cats = document.getElementById('setCategories').value.split(/[،,]/).map(s => s.trim()).filter(Boolean);
   if (cats.length) state.settings.categories = cats;
+  state.settings.printerWidth = document.getElementById('setPrinterWidth')?.value || '80mm';
+  state.settings.receiptFooter = document.getElementById('setReceiptFooter')?.value?.trim() || '';
   saveState();
   toast('✅ تم حفظ الإعدادات');
 }
@@ -1746,3 +1766,102 @@ window.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   }
 });
+
+
+// ==================== CASHIER FOCUS MODE & THERMAL PRINTER ====================
+let _cashierFocus = false;
+function toggleCashierFocusMode() {
+  _cashierFocus = !_cashierFocus;
+  const hdr = document.querySelector('header');
+  const nav = document.querySelector('nav');
+  const btn = document.getElementById('btnCashierFocus');
+  if (hdr) hdr.classList.toggle('hidden', _cashierFocus);
+  if (nav) nav.classList.toggle('hidden', _cashierFocus);
+  document.body.style.paddingBottom = _cashierFocus ? '16px' : '86px';
+  if (btn) btn.textContent = _cashierFocus ? '↩️ إظهار القوائم والشريط' : '🖥️ شاشة الكاشير الكاملة (وضع البيع)';
+  document.getElementById('posBarcodeInput')?.focus();
+}
+
+let _btPrinterChar = null;
+async function connectBluetoothPrinter() {
+  if (!navigator.bluetooth) {
+    return toast('متصفحك لا يدعم البلوتوث المباشر — استخدم طباعة النظام أو RawBT', true);
+  }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455']
+    });
+    const server = await dev.gatt.connect();
+    const services = await server.getPrimaryServices();
+    for (const svc of services) {
+      const chars = await svc.getCharacteristics();
+      const writable = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+      if (writable) { _btPrinterChar = writable; break; }
+    }
+    const st = document.getElementById('btPrinterStatus');
+    if (_btPrinterChar) {
+      if (st) st.textContent = `✅ متصل بالطابعة: ${dev.name || 'Bluetooth Printer'}`;
+      toast('✅ تم ربط الطابعة الحرارية');
+    } else {
+      toast('تم الاتصال لكن لم يتم العثور على منفذ طباعة متوافق', true);
+    }
+  } catch (e) {
+    if (e.name !== 'NotFoundError') toast('تعذر الربط: ' + e.message, true);
+  }
+}
+
+async function printThermalReceipt(inv) {
+  const width = state.settings.printerWidth || '80mm';
+  document.documentElement.style.setProperty('--print-width', width === 'A4' ? '190mm' : width);
+  const footer = state.settings.receiptFooter || 'شكراً لزيارتكم';
+  const box = document.getElementById('thermalPrintArea');
+  if (box) {
+    box.innerHTML = `
+      <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px;">
+        <div style="font-size:17px;font-weight:900;">${esc(state.settings.shopName)}</div>
+        <div style="font-size:12px;">${esc(inv.date)} • ${esc(inv.partyName || 'زبون نقدي')}</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="border-bottom:1px solid #000;"><th style="text-align:right;">المادة</th><th>ك</th><th style="text-align:left;">الإجمالي</th></tr></thead>
+        <tbody>
+          ${(inv.lines || []).map(l => `<tr><td>${esc(l.name)}</td><td style="text-align:center;">${l.qty}</td><td style="text-align:left;">${fmtMoney(l.qty * l.unitPrice, inv.currency)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div style="border-top:1px dashed #000;margin-top:6px;padding-top:6px;font-size:13px;font-weight:900;">
+        ${inv.discount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>الحسم:</span><span>${fmtMoney(inv.discount, inv.currency)}</span></div>` : ''}
+        <div style="display:flex;justify-content:space-between;font-size:15px;"><span>الصافي:</span><span>${fmtMoney(inv.finalTotal, inv.currency)}</span></div>
+      </div>
+      <div style="text-align:center;margin-top:8px;font-size:11px;border-top:1px dashed #000;padding-top:6px;">${esc(footer)}</div>
+    `;
+  }
+  if (_btPrinterChar) {
+    try {
+      const lines = [
+        '\x1B\x40',
+        (state.settings.shopName || 'Al-Mohaseb Market') + '\n',
+        `${inv.date} | ${inv.partyName || 'Cash'}\n`,
+        '--------------------------------\n',
+        ...(inv.lines || []).map(l => `${l.name} x${l.qty} = ${l.qty * l.unitPrice}\n`),
+        '--------------------------------\n',
+        `TOTAL: ${inv.finalTotal} ${inv.currency}\n`,
+        footer + '\n\n\n\x1D\x56\x00'
+      ].join('');
+      const bytes = new TextEncoder().encode(lines);
+      for (let i = 0; i < bytes.length; i += 100) {
+        await _btPrinterChar.writeValue(bytes.slice(i, i + 100));
+      }
+      toast('🖨️ تم إرسال الفاتورة للطابعة الحرارية');
+      return;
+    } catch (_) {}
+  }
+  window.print();
+}
+
+function testThermalPrint() {
+  printThermalReceipt({
+    id: 'TEST', date: todayISO(), partyName: 'فاتورة تجريبية', currency: state.settings.defaultCurrency || 'SYP',
+    lines: [{ name: 'مادة تجريبية 1', qty: 2, unitPrice: 15000 }],
+    discount: 0, finalTotal: 30000
+  });
+}
