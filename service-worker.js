@@ -1,4 +1,4 @@
-const CACHE_NAME = 'almohaseb-market-v4';
+const CACHE_NAME = 'almohaseb-market-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
