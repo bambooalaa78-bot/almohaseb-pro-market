@@ -399,6 +399,20 @@ function onBarcodeScanned(code, targetMode) {
     playPosBeep(true);
     return;
   }
+  if (targetMode === 'purchase') {
+    const item = findItemByBarcode(clean);
+    if (item) {
+      addItemToPurchaseModal(item);
+      playPosBeep(true);
+      toast(`✅ أضيف للشراء: ${item.name}`);
+    } else {
+      playPosBeep(false);
+      toast(`باركود جديد (${clean}) — أضف المادة أولاً`, true);
+      const bInp = document.getElementById('purBarcodeInput');
+      if (bInp) bInp.value = clean;
+    }
+    return;
+  }
   if (targetMode === 'diag') {
     playPosBeep(true);
     toast(`✅ تم فحص قراءة الباركود بنجاح: ${clean}`);
@@ -509,7 +523,7 @@ function handleLiveLaserDecode(rawCode) {
 
   const continuous = document.getElementById('laserContinuousToggle')?.checked;
   onBarcodeScanned(code, _laserTargetMode);
-  if (!continuous || (_laserTargetMode !== 'pos' && _laserTargetMode !== 'item_modal')) {
+  if (!continuous || (_laserTargetMode !== 'pos' && _laserTargetMode !== 'item_modal' && _laserTargetMode !== 'purchase')) {
     closeLaserScanner();
   }
 }
@@ -1073,6 +1087,13 @@ function renderItemsList() {
           <span class="font-black text-base text-slate-900">${esc(it.name)}</span>
           <span class="text-xs bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded-full">${esc(it.category)}</span>
           ${num(it.stock) <= num(it.minStock) ? `<span class="text-xs bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded-full">نواقص</span>` : ''}
+          ${(() => {
+            if (!it.expiryDate) return '';
+            const days = Math.ceil((new Date(it.expiryDate) - new Date()) / 86400000);
+            if (days < 0) return `<span class="text-xs bg-rose-600 text-white font-bold px-2 py-0.5 rounded-full">⛔ منتهي الصلاحية (${it.expiryDate})</span>`;
+            if (days <= 30) return `<span class="text-xs bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-full">⏰ ينتهي خلال ${days} يوم</span>`;
+            return '';
+          })()}
         </div>
         <div class="text-sm text-slate-600 mt-1 flex flex-wrap gap-x-3 gap-y-1">
           <span>شراء: <b class="num">${fmtMoney(it.costPrice, it.costCurrency)}</b></span>
@@ -1104,6 +1125,7 @@ function openItemModal(itemId = null, prefillBarcode = '') {
   document.getElementById('itemSellCurrency').value = it ? it.sellCurrency : (state.settings.defaultCurrency || 'SYP');
   document.getElementById('itemStockInput').value = it ? it.stock : 0;
   document.getElementById('itemMinStockInput').value = it ? it.minStock : 5;
+  const expEl = document.getElementById('itemExpiryInput'); if (expEl) expEl.value = it?.expiryDate || '';
   modalBarcodesBuffer = it ? [...(it.barcodes || [])] : (prefillBarcode ? [prefillBarcode] : []);
   renderModalBarcodes();
   document.getElementById('itemModal').classList.remove('hidden');
@@ -1154,6 +1176,7 @@ function saveItemFromModal() {
     sellCurrency: document.getElementById('itemSellCurrency').value,
     stock: num(document.getElementById('itemStockInput').value, 0),
     minStock: num(document.getElementById('itemMinStockInput').value, 5),
+    expiryDate: document.getElementById('itemExpiryInput')?.value || '',
     barcodes: [...modalBarcodesBuffer]
   };
   if (editId) {
@@ -1180,7 +1203,10 @@ function openItemMovementModal(itemId) {
     <div class="space-y-3">
       <div class="flex items-center justify-between border-b pb-2">
         <h3 class="font-black text-base text-slate-900">📜 حركة مادة: ${esc(it.name)}</h3>
-        <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
+        <div class="flex items-center gap-1.5">
+          <button onclick="sharePartyStatement('${p.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-700 text-white font-bold text-xs">📲 مشاركة</button>
+          <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
+        </div>
       </div>
       <div class="text-sm font-bold text-emerald-800 bg-emerald-50 p-2.5 rounded-xl">الرصيد الحالي: ${it.stock} ${esc(it.unit)}</div>
       <div class="max-h-72 overflow-y-auto divide-y text-sm">
@@ -1650,6 +1676,10 @@ function openReceiptModal(type) {
         <input id="recAmt" type="number" step="any" placeholder="المبلغ" class="soft-input num flex-1" />
         <select id="recCur" class="soft-input"><option value="SYP">ل.س</option><option value="USD">$</option></select>
       </div>
+      <label class="flex items-center gap-2 p-2 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm font-bold text-amber-950 cursor-pointer">
+        <input id="recCrossCurrency" type="checkbox" class="w-4 h-4 accent-emerald-700" />
+        <span>تسديد من رصيد العملة الأخرى تلقائياً بسعر الصرف (${Number(state.settings.exchangeRate || 15000).toLocaleString('en-US')})</span>
+      </label>
       <input id="recNote" type="text" placeholder="بيان / ملاحظة" class="soft-input w-full" />
       <button onclick="saveReceipt('${type}')" class="w-full py-3 rounded-xl bg-emerald-700 text-white font-black">✅ تثبيت الإيصال</button>
     </div>
@@ -1663,8 +1693,17 @@ function saveReceipt(type) {
   const cashSign = type === 'in' ? 1 : -1;
   state.cashbox[cur] = cur === 'USD' ? round2(state.cashbox.USD + cashSign * amt) : roundSyp(state.cashbox.SYP + cashSign * amt);
   const balSign = type === 'in' ? -1 : 1;
-  if (cur === 'USD') party.balanceUsd = round2(num(party.balanceUsd) + balSign * amt);
-  else party.balanceSyp = roundSyp(num(party.balanceSyp) + balSign * amt);
+  const cross = document.getElementById('recCrossCurrency')?.checked;
+  const rate = num(state.settings.exchangeRate) || 15000;
+  if (cross) {
+    const otherCur = cur === 'USD' ? 'SYP' : 'USD';
+    const eqAmt = cur === 'USD' ? roundSyp(amt * rate) : round2(amt / rate);
+    if (otherCur === 'USD') party.balanceUsd = round2(num(party.balanceUsd) + balSign * eqAmt);
+    else party.balanceSyp = roundSyp(num(party.balanceSyp) + balSign * eqAmt);
+  } else {
+    if (cur === 'USD') party.balanceUsd = round2(num(party.balanceUsd) + balSign * amt);
+    else party.balanceSyp = roundSyp(num(party.balanceSyp) + balSign * amt);
+  }
   state.receipts.unshift({ id: uid('rec'), date: todayISO(), type, partyId: party.id, partyName: party.name, amount: amt, currency: cur, rate: state.settings.exchangeRate, note: document.getElementById('recNote').value.trim() });
   saveState();
   closeGenericModal();
@@ -1810,13 +1849,14 @@ function renderReports() {
     expensesUsd += toUsd(e.amount, e.currency, e.rate);
   });
 
-  let stocktakeVarUsd = 0;
-  state.movements.filter(m => m.kind === 'stocktake' && m.date >= fromDate && m.date <= toDate).forEach(m => {
-    stocktakeVarUsd += num(m.valueDeltaUsd);
+  let stocktakeVarUsd = 0, spoilageLossUsd = 0;
+  state.movements.filter(m => (m.kind === 'stocktake' || m.kind === 'spoilage') && m.date >= fromDate && m.date <= toDate).forEach(m => {
+    if (m.kind === 'stocktake') stocktakeVarUsd += num(m.valueDeltaUsd);
+    if (m.kind === 'spoilage') spoilageLossUsd += Math.abs(num(m.valueDeltaUsd));
   });
   const netSalesUsd = grossSalesUsd - discountsUsd - returnsUsd;
   const grossProfitUsd = netSalesUsd - cogsUsd;
-  const netProfitUsd = grossProfitUsd - expensesUsd + stocktakeVarUsd;
+  const netProfitUsd = grossProfitUsd - expensesUsd + stocktakeVarUsd - spoilageLossUsd;
   const rate = num(state.settings.exchangeRate) || 15000;
 
   document.getElementById('pnlReportBox').innerHTML = `
@@ -1837,12 +1877,17 @@ function renderReports() {
         <span>(=) صافي الربح الحقيقي:</span>
         <span class="num">${fmtMoney(netProfitUsd, 'USD')} (${fmtMoney(netProfitUsd * rate, 'SYP')})</span>
       </div>
+      ${spoilageLossUsd > 0 ? `<div class="flex justify-between text-rose-700"><span>(-) خسائر إتلاف وهدر:</span><span class="num">${fmtMoney(spoilageLossUsd, 'USD')}</span></div>` : ''}
       <div class="border-t pt-2 mt-2 space-y-1 text-sm text-slate-700">
         <div class="flex justify-between"><span>📦 صافي المشتريات (بالفترة):</span><span class="num">${fmtMoney(purchasesUsd, 'USD')}</span></div>
         <div class="flex justify-between text-emerald-800"><span>📒 ذمم الزبائن (لنا):</span><span class="num">${fmtMoney(receivablesUsd, 'USD')}</span></div>
         <div class="flex justify-between text-rose-700"><span>📒 ذمم الموردين (علينا):</span><span class="num">${fmtMoney(payablesUsd, 'USD')}</span></div>
         <div class="flex justify-between"><span>🏪 قيمة المخزون الحالي (تكلفة):</span><span class="num">${fmtMoney(invCostValUsd, 'USD')}</span></div>
         <div class="flex justify-between font-black text-slate-900"><span>💵 الصندوق الحالي:</span><span class="num">${fmtMoney(state.cashbox.USD, 'USD')} | ${fmtMoney(state.cashbox.SYP, 'SYP')}</span></div>
+        <div class="flex justify-between border-t pt-1.5 font-black text-indigo-900">
+          <span>🏛️ صافي المركز المالي (الأصول - الالتزامات):</span>
+          <span class="num">${fmtMoney(state.cashbox.USD + toUsd(state.cashbox.SYP, 'SYP') + invCostValUsd + receivablesUsd - payablesUsd, 'USD')}</span>
+        </div>
       </div>
     </div>
   `;
@@ -2205,7 +2250,7 @@ function testThermalPrint() {
 }
 
 
-// ==================== DEDICATED PURCHASE INVOICE MODAL ====================
+// ==================== DEDICATED PURCHASE INVOICE MODAL (FULL BARCODE, LASER, DISCOUNT & WEIGHTED AVG COST) ====================
 let _purLines = [];
 function openPurchaseInvoiceModal() {
   _purLines = [];
@@ -2220,7 +2265,7 @@ function openPurchaseInvoiceModal() {
       <div class="grid grid-cols-3 gap-2">
         <select id="purDocType" class="soft-input text-sm"><option value="purchase">شراء</option><option value="purchase_return">مرتجع شراء</option></select>
         <select id="purPayMode" class="soft-input text-sm"><option value="cash">نقدي</option><option value="credit">دين (ذمم)</option></select>
-        <select id="purCur" class="soft-input text-sm"><option value="USD">دولار ($)</option><option value="SYP">ل.س</option></select>
+        <select id="purCur" onchange="onPurCurrencyChange()" class="soft-input text-sm"><option value="USD">دولار ($)</option><option value="SYP">ل.س</option></select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <select id="purPartyId" class="soft-input w-full text-sm">
@@ -2229,53 +2274,171 @@ function openPurchaseInvoiceModal() {
         </select>
         <input id="purNewSupplierName" type="text" placeholder="أو اكتب اسم مورد جديد..." class="soft-input w-full text-sm" />
       </div>
-      <div class="flex gap-2">
-        <select id="purAddItemId" class="soft-input flex-1 text-sm">
-          ${state.items.map(it => `<option value="${it.id}">${esc(it.name)}</option>`).join('')}
-        </select>
-        <button type="button" onclick="addPurchaseModalLine()" class="px-3 py-2 rounded-xl bg-teal-700 text-white font-bold text-sm">+ إضافة</button>
+
+      <!-- Barcode Scanner + Search + Quick New Item -->
+      <div class="relative space-y-1.5">
+        <div class="flex items-center gap-1.5">
+          <input id="purBarcodeInput" type="text" autocomplete="off"
+            placeholder="🔫 امسح الباركود أو ابحث باسم المادة..."
+            onkeydown="if(event.key==='Enter'){event.preventDefault();handlePurchaseBarcodeEnter();}"
+            oninput="renderPurchaseSuggestions()"
+            class="soft-input flex-1 text-base border-2 border-teal-600" />
+          <button type="button" onclick="openLaserScanner('purchase')" class="px-3 py-2.5 rounded-xl bg-teal-700 text-white font-black text-sm shrink-0">📷 ليزر</button>
+          <button type="button" onclick="openQuickNewItemFromPurchase()" class="px-3 py-2.5 rounded-xl bg-emerald-100 text-emerald-950 font-black text-sm shrink-0">+ مادة</button>
+        </div>
+        <div id="purSuggestions" class="hidden max-h-44 overflow-y-auto bg-white border-2 border-teal-500 rounded-xl shadow-lg divide-y"></div>
       </div>
-      <div id="purLinesBox" class="space-y-2 max-h-52 overflow-y-auto"></div>
-      <div class="flex justify-between font-black text-base border-t pt-2">
-        <span>الإجمالي:</span>
-        <span id="purTotalLbl" class="num text-teal-800">0</span>
+
+      <div id="purLinesBox" class="space-y-2 max-h-60 overflow-y-auto"></div>
+
+      <div class="grid grid-cols-2 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border">
+        <div class="flex items-center gap-1.5">
+          <select id="purDiscountMode" onchange="renderPurchaseModalLines()" class="soft-input text-xs py-1.5">
+            <option value="amount">حسم مبلغ</option>
+            <option value="percent">حسم %</option>
+          </select>
+          <input id="purDiscountVal" type="number" step="any" min="0" placeholder="0" oninput="renderPurchaseModalLines()" class="soft-input num w-20 text-sm py-1.5" />
+        </div>
+        <div class="text-left font-black text-base">
+          <span>الصافي: </span><span id="purTotalLbl" class="num text-teal-800">0</span>
+        </div>
       </div>
+
       <button onclick="savePurchaseModalInvoice()" class="w-full py-3 rounded-xl bg-teal-800 text-white font-black text-base">✅ تثبيت فاتورة الشراء</button>
     </div>
   `);
   renderPurchaseModalLines();
+  setTimeout(() => document.getElementById('purBarcodeInput')?.focus(), 80);
 }
-function addPurchaseModalLine() {
-  const id = document.getElementById('purAddItemId')?.value;
-  const cur = document.getElementById('purCur')?.value || 'USD';
+
+function handlePurchaseBarcodeEnter() {
+  const inp = document.getElementById('purBarcodeInput');
+  const q = toEnDigits(inp?.value || '').trim();
+  if (!q) return;
+  const byBc = findItemByBarcode(q);
+  if (byBc) {
+    addItemToPurchaseModal(byBc);
+    inp.value = '';
+    document.getElementById('purSuggestions')?.classList.add('hidden');
+    return;
+  }
+  const byName = state.items.find(x => x.name.toLowerCase().includes(q.toLowerCase()));
+  if (byName) {
+    addItemToPurchaseModal(byName);
+    inp.value = '';
+    document.getElementById('purSuggestions')?.classList.add('hidden');
+  } else {
+    toast('مادة غير موجودة — اضغط (+ مادة) لإضافتها', true);
+  }
+}
+
+function renderPurchaseSuggestions() {
+  const q = toEnDigits(document.getElementById('purBarcodeInput')?.value || '').trim().toLowerCase();
+  const box = document.getElementById('purSuggestions');
+  if (!box) return;
+  if (!q) { box.classList.add('hidden'); return; }
+  const matches = state.items.filter(it =>
+    it.name.toLowerCase().includes(q) || (it.barcodes || []).some(b => b.toLowerCase().includes(q))
+  ).slice(0, 10);
+  if (!matches.length) { box.classList.add('hidden'); return; }
+  box.innerHTML = matches.map(it => `
+    <button type="button" onclick="addItemToPurchaseModalById('${it.id}');document.getElementById('purBarcodeInput').value='';document.getElementById('purSuggestions').classList.add('hidden')"
+      class="w-full px-3 py-2 flex items-center justify-between hover:bg-teal-50 text-right text-sm">
+      <span class="font-black">${esc(it.name)} <span class="text-xs text-slate-500">(${it.stock} ${esc(it.unit)})</span></span>
+      <span class="num font-bold text-teal-800">${fmtMoney(it.costPrice, it.costCurrency)}</span>
+    </button>
+  `).join('');
+  box.classList.remove('hidden');
+}
+
+function addItemToPurchaseModalById(id) {
   const it = state.items.find(x => x.id === id);
-  if (!it) return toast('أضف أصنافاً أولاً', true);
-  const price = convertPrice(it.costPrice, it.costCurrency, cur);
-  const ex = _purLines.find(l => l.itemId === id);
-  if (ex) ex.qty += 1;
-  else _purLines.push({ itemId: it.id, name: it.name, qty: 1, unitPrice: price });
+  if (it) addItemToPurchaseModal(it);
+}
+
+function addItemToPurchaseModal(it) {
+  const cur = document.getElementById('purCur')?.value || 'USD';
+  const cost = convertPrice(it.costPrice, it.costCurrency, cur);
+  const sell = convertPrice(it.sellPrice, it.sellCurrency, cur);
+  const ex = _purLines.find(l => l.itemId === it.id);
+  if (ex) ex.qty = round3(ex.qty + 1);
+  else _purLines.push({ itemId: it.id, name: it.name, qty: 1, unitPrice: cost, sellPrice: sell, expiryDate: it.expiryDate || '' });
   renderPurchaseModalLines();
 }
+
+function onPurCurrencyChange() {
+  const cur = document.getElementById('purCur')?.value || 'USD';
+  _purLines.forEach(l => {
+    const it = state.items.find(x => x.id === l.itemId);
+    if (it) {
+      l.unitPrice = convertPrice(it.costPrice, it.costCurrency, cur);
+      l.sellPrice = convertPrice(it.sellPrice, it.sellCurrency, cur);
+    }
+  });
+  renderPurchaseModalLines();
+}
+
+function openQuickNewItemFromPurchase() {
+  const bc = toEnDigits(document.getElementById('purBarcodeInput')?.value || '').trim();
+  const nameGuess = (bc && !/^\d{4,}$/.test(bc)) ? bc : '';
+  const bcGuess = (bc && /^\d{4,}$/.test(bc)) ? bc : '';
+  const name = prompt('اسم المادة الجديدة:', nameGuess);
+  if (!name || !name.trim()) return;
+  const cost = num(prompt('سعر الشراء:', '1'), 0);
+  const sell = num(prompt('سعر المبيع:', String(round2(cost * 1.2))), 0);
+  const cur = document.getElementById('purCur')?.value || 'USD';
+  const newItem = {
+    id: uid('itm'), name: name.trim(), category: state.settings.categories[0] || 'أخرى', unit: 'قطعة',
+    costPrice: cost, costCurrency: cur, sellPrice: sell, sellCurrency: cur,
+    stock: 0, minStock: 5, barcodes: bcGuess ? [bcGuess] : [], expiryDate: ''
+  };
+  state.items.unshift(newItem);
+  saveState();
+  addItemToPurchaseModal(newItem);
+  const inp = document.getElementById('purBarcodeInput');
+  if (inp) inp.value = '';
+  toast('✅ تم إضافة المادة وإدراجها بفاتورة الشراء');
+}
+
 function renderPurchaseModalLines() {
   const cur = document.getElementById('purCur')?.value || 'USD';
   const box = document.getElementById('purLinesBox');
   if (!box) return;
   if (!_purLines.length) {
-    box.innerHTML = `<div class="text-center text-sm text-slate-400 py-3">اختر مادة واضغط + إضافة</div>`;
+    box.innerHTML = `<div class="text-center text-sm text-slate-400 py-4 font-bold">امسح باركود المادة أو ابحث عنها بالأعلى لإضافتها</div>`;
   } else {
     box.innerHTML = _purLines.map((l, i) => `
-      <div class="p-2 rounded-xl bg-slate-50 border flex items-center gap-2 text-sm">
-        <span class="font-bold flex-1 truncate">${esc(l.name)}</span>
-        <input type="number" step="any" value="${l.qty}" onchange="_purLines[${i}].qty=Math.max(0,num(this.value));renderPurchaseModalLines()" class="soft-input num w-16 py-1 text-center text-sm" />
-        <input type="number" step="any" value="${l.unitPrice}" onchange="_purLines[${i}].unitPrice=Math.max(0,num(this.value));renderPurchaseModalLines()" class="soft-input num w-24 py-1 text-center text-sm" />
-        <button onclick="_purLines.splice(${i},1);renderPurchaseModalLines()" class="text-rose-600 font-bold">✕</button>
+      <div class="p-2.5 rounded-xl bg-slate-50 border space-y-2 text-sm">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-black text-slate-900 flex-1 truncate">${esc(l.name)}</span>
+          <button type="button" onclick="_purLines.splice(${i},1);renderPurchaseModalLines()" class="text-rose-600 font-black px-2">🗑️</button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <div>
+            <label class="text-xs text-slate-500 font-bold">الكمية</label>
+            <input type="number" step="0.001" value="${l.qty}" onchange="_purLines[${i}].qty=Math.max(0,round3(this.value));renderPurchaseModalLines()" class="soft-input num w-full py-1 text-center text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-500 font-bold">سعر الشراء</label>
+            <input type="number" step="any" value="${l.unitPrice}" onchange="_purLines[${i}].unitPrice=Math.max(0,num(this.value));renderPurchaseModalLines()" class="soft-input num w-full py-1 text-center text-sm" />
+          </div>
+          <div>
+            <label class="text-xs text-emerald-700 font-bold">سعر المبيع</label>
+            <input type="number" step="any" value="${l.sellPrice}" onchange="_purLines[${i}].sellPrice=Math.max(0,num(this.value))" class="soft-input num w-full py-1 text-center text-sm border-emerald-300" />
+          </div>
+        </div>
       </div>
     `).join('');
   }
-  const total = _purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+  const sub = _purLines.reduce((s, l) => s + num(l.qty) * num(l.unitPrice), 0);
+  const dMode = document.getElementById('purDiscountMode')?.value || 'amount';
+  const dVal = num(document.getElementById('purDiscountVal')?.value, 0);
+  const disc = dMode === 'percent' ? sub * Math.min(100, dVal) / 100 : Math.min(sub, dVal);
+  const finalTot = cur === 'USD' ? round2(sub - disc) : roundSyp(sub - disc);
   const lbl = document.getElementById('purTotalLbl');
-  if (lbl) lbl.textContent = fmtMoney(total, cur);
+  if (lbl) lbl.textContent = fmtMoney(finalTot, cur);
 }
+
 function savePurchaseModalInvoice() {
   if (!_purLines.length) return toast('أضف مادة واحدة على الأقل', true);
   const docType = document.getElementById('purDocType').value;
@@ -2293,7 +2456,13 @@ function savePurchaseModalInvoice() {
   }
   if (payMode === 'credit' && !partyId) return toast('اختر المورد أو اكتب اسمه للفاتورة الآجلة', true);
   const party = state.parties.find(p => p.id === partyId);
-  const total = cur === 'USD' ? round2(_purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0)) : roundSyp(_purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0));
+
+  const sub = _purLines.reduce((s, l) => s + num(l.qty) * num(l.unitPrice), 0);
+  const dMode = document.getElementById('purDiscountMode')?.value || 'amount';
+  const dVal = num(document.getElementById('purDiscountVal')?.value, 0);
+  const discount = dMode === 'percent' ? sub * Math.min(100, dVal) / 100 : Math.min(sub, dVal);
+  const total = cur === 'USD' ? round2(sub - discount) : roundSyp(sub - discount);
+  const discRatio = sub > 0 ? (sub - discount) / sub : 1;
   const rate = num(state.settings.exchangeRate) || 15000;
   const nowDate = todayISO();
 
@@ -2301,13 +2470,27 @@ function savePurchaseModalInvoice() {
     const it = state.items.find(x => x.id === l.itemId);
     if (!it) return;
     if (docType === 'purchase') {
-      it.stock = round2(it.stock + l.qty);
-      it.costPrice = l.unitPrice;
+      const oldQty = Math.max(0, num(it.stock));
+      const newQty = num(l.qty);
+      const effectiveUnitCostUsd = toUsd(num(l.unitPrice) * discRatio, cur, rate);
+      if (oldQty > 0 && newQty > 0) {
+        const oldCostUsd = toUsd(it.costPrice, it.costCurrency, rate);
+        const avgUsd = ((oldQty * oldCostUsd) + (newQty * effectiveUnitCostUsd)) / (oldQty + newQty);
+        it.costPrice = convertPrice(avgUsd, 'USD', cur);
+      } else {
+        it.costPrice = round2(num(l.unitPrice) * discRatio);
+      }
       it.costCurrency = cur;
+      if (num(l.sellPrice) > 0) {
+        it.sellPrice = num(l.sellPrice);
+        it.sellCurrency = cur;
+      }
+      if (l.expiryDate) it.expiryDate = l.expiryDate;
+      it.stock = round3(it.stock + newQty);
     } else {
-      it.stock = round2(it.stock - l.qty);
+      it.stock = round3(it.stock - num(l.qty));
     }
-    state.movements.unshift({ id: uid('mov'), date: nowDate, itemId: it.id, itemName: it.name, kind: docType, qtyDelta: docType === 'purchase' ? l.qty : -l.qty, afterStock: it.stock, note: party ? party.name : 'شراء' });
+    state.movements.unshift({ id: uid('mov'), date: nowDate, itemId: it.id, itemName: it.name, kind: docType, qtyDelta: docType === 'purchase' ? num(l.qty) : -num(l.qty), afterStock: it.stock, note: party ? party.name : 'شراء' });
   });
 
   if (payMode === 'cash') {
@@ -2319,14 +2502,13 @@ function savePurchaseModalInvoice() {
     else party.balanceSyp = roundSyp(num(party.balanceSyp) + sign * total);
   }
 
-  state.invoices.unshift({ id: uid('inv'), date: nowDate, docType, payMode, currency: cur, rate, partyId, partyName: party ? party.name : 'مورد نقدي', lines: JSON.parse(JSON.stringify(_purLines)), subtotal: total, discountMode: 'amount', discountValue: 0, discount: 0, finalTotal: total, cogsUsd: 0, note: '' });
+  state.invoices.unshift({ id: uid('inv'), date: nowDate, docType, payMode, currency: cur, rate, partyId, partyName: party ? party.name : 'مورد نقدي', lines: JSON.parse(JSON.stringify(_purLines)), subtotal: sub, discountMode: dMode, discountValue: dVal, discount, finalTotal: total, cogsUsd: 0, note: '' });
   saveState();
   closeGenericModal();
   renderItemsList();
   renderFinanceTab();
-  toast('✅ تم تسجيل فاتورة الشراء وتحديث المخزون والصندوق وحساب المورد');
+  toast('✅ تم تسجيل فاتورة الشراء وتحديث المخزون والتكلفة وحساب المورد');
 }
-
 
 // ==================== REVERSE / CANCEL INVOICE (FULL ACCOUNTING REVERSAL) ====================
 function reverseInvoice(invId) {
@@ -2634,4 +2816,67 @@ function applyVoiceTextManual() {
   const added = matchVoiceTranscriptToItems(txt);
   if (added.length) closeGenericModal();
   else toast('لم تطابق أي مادة في المستودع — تأكد من الأسماء', true);
+}
+
+
+// ==================== SPOILAGE / PERSONAL WITHDRAWAL ====================
+function openSpoilageModal() {
+  if (!state.items.length) return toast('لا توجد أصناف مسجلة', true);
+  openGenericModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-black text-lg text-rose-900">🗑️ تسجيل إتلاف / هدر / مسحوبات</h3>
+        <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
+      </div>
+      <select id="spItemId" class="soft-input w-full text-base">
+        ${state.items.map(it => `<option value="${it.id}">${esc(it.name)} (المتوفر: ${it.stock} ${esc(it.unit)})</option>`).join('')}
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="spQty" type="number" step="0.001" placeholder="الكمية / الوزن" class="soft-input num w-full" />
+        <select id="spKind" class="soft-input w-full">
+          <option value="spoilage">تالف / منتهي الصلاحية</option>
+          <option value="withdrawal">مسحوبات شخصية</option>
+        </select>
+      </div>
+      <input id="spNote" type="text" placeholder="السبب / ملاحظة" class="soft-input w-full" />
+      <button onclick="saveSpoilage()" class="w-full py-3 rounded-xl bg-rose-700 text-white font-black">✅ خصم من المخزون وتسجيل الخسارة</button>
+    </div>
+  `);
+}
+
+function saveSpoilage() {
+  const it = state.items.find(x => x.id === document.getElementById('spItemId')?.value);
+  const qty = num(document.getElementById('spQty')?.value, 0);
+  const kind = document.getElementById('spKind')?.value || 'spoilage';
+  if (!it || qty <= 0) return toast('أدخل كمية صحيحة', true);
+  it.stock = round3(it.stock - qty);
+  const lossUsd = round2(qty * toUsd(it.costPrice, it.costCurrency));
+  state.movements.unshift({
+    id: uid('mov'), date: todayISO(), itemId: it.id, itemName: it.name,
+    kind: 'spoilage', qtyDelta: -qty, valueDeltaUsd: -lossUsd, afterStock: it.stock,
+    note: `${kind === 'withdrawal' ? 'مسحوبات شخصية' : 'تالف/هدر'} ${document.getElementById('spNote')?.value || ''}`.trim()
+  });
+  saveState();
+  closeGenericModal();
+  renderItemsList();
+  toast('✅ تم خصم الكمية من المخزون وتسجيلها محاسبياً');
+}
+
+// ==================== SHARE PARTY STATEMENT (WHATSAPP / TEXT) ====================
+async function sharePartyStatement(partyId) {
+  const p = state.parties.find(x => x.id === partyId);
+  if (!p) return;
+  const txt = [
+    `📑 كشف حساب: ${p.name}`,
+    `🏪 ${state.settings.shopName || 'المحاسب برو — ماركت'}`,
+    `📅 التاريخ: ${todayISO()}`,
+    `💵 الرصيد بالدولار: ${fmtMoney(p.balanceUsd, 'USD')} ${p.balanceUsd > 0 ? '(لنا)' : p.balanceUsd < 0 ? '(علينا)' : ''}`,
+    `💷 الرصيد بالليرة: ${fmtMoney(p.balanceSyp, 'SYP')} ${p.balanceSyp > 0 ? '(لنا)' : p.balanceSyp < 0 ? '(علينا)' : ''}`,
+  ].join('\n');
+
+  if (navigator.share) {
+    await navigator.share({ title: `كشف حساب ${p.name}`, text: txt }).catch(() => {});
+  } else {
+    window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
+  }
 }
