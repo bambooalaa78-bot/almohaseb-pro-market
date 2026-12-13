@@ -74,6 +74,7 @@
       justify-content: center;
       padding: 12px;
     }
+    .hidden { display: none !important; }
     .modal-backdrop.hidden { display: none !important; }
     .nav-btn.active {
       color: #065f46;
@@ -127,7 +128,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 id="headerShopName" class="font-black text-lg sm:text-xl truncate">المحاسب برو — ماركت</h1>
-            <span class="text-xs bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v4</span>
+            <span class="text-xs bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v5</span>
           </div>
           <div class="text-sm text-emerald-200 flex items-center gap-2 flex-wrap">
             <span>الصرف: <b id="hdrRate" class="num text-amber-300">15,000</b> ل.س/$</span>
@@ -168,7 +169,7 @@
         </select>
         <select id="posPayMode" onchange="updateActiveCartMeta()" class="rounded-xl bg-emerald-900 text-white border border-emerald-700 px-2.5 py-2.5 font-black text-base outline-none">
           <option value="cash">💵 نقدي</option>
-          <option value="credit">📒 دين (ذمم)</option>
+          <option value="credit">📒 دين (آجل / ذمم)</option>
         </select>
         <select id="posCurrency" onchange="updateActiveCartMeta()" class="rounded-xl bg-emerald-900 text-white border border-emerald-700 px-2.5 py-2.5 font-black text-base outline-none">
           <option value="SYP">ل.س (SYP)</option>
@@ -177,10 +178,11 @@
       </div>
 
       <div id="posPartyRow" class="max-w-5xl mx-auto flex items-center gap-2">
+        <span id="posPartyBadge" class="hidden text-xs sm:text-sm font-black px-2.5 py-2.5 rounded-xl bg-amber-400 text-slate-950 shrink-0">📒 ذمم على:</span>
         <select id="posPartyId" onchange="updateActiveCartMeta()" class="rounded-xl bg-white text-slate-950 border-2 border-emerald-600 px-3 py-2.5 font-black text-base flex-1 outline-none">
           <option value="">زبون نقدي / عام</option>
         </select>
-        <button onclick="openPartyModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 text-white font-black text-base shrink-0">+ زبون جديد</button>
+        <button id="posAddPartyBtn" onclick="openPartyModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-base shrink-0">+ زبون جديد</button>
       </div>
     </div>
 
