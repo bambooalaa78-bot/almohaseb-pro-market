@@ -128,7 +128,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 id="headerShopName" class="font-black text-lg sm:text-xl truncate">المحاسب برو — ماركت</h1>
-            <span class="text-xs bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v5</span>
+            <span class="text-xs bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v6</span>
           </div>
           <div class="text-sm text-emerald-200 flex items-center gap-2 flex-wrap">
             <span>الصرف: <b id="hdrRate" class="num text-amber-300">15,000</b> ل.س/$</span>
@@ -177,12 +177,18 @@
         </select>
       </div>
 
-      <div id="posPartyRow" class="max-w-5xl mx-auto flex items-center gap-2">
-        <span id="posPartyBadge" class="hidden text-xs sm:text-sm font-black px-2.5 py-2.5 rounded-xl bg-amber-400 text-slate-950 shrink-0">📒 ذمم على:</span>
-        <select id="posPartyId" onchange="updateActiveCartMeta()" class="rounded-xl bg-white text-slate-950 border-2 border-emerald-600 px-3 py-2.5 font-black text-base flex-1 outline-none">
-          <option value="">زبون نقدي / عام</option>
-        </select>
-        <button id="posAddPartyBtn" onclick="openPartyModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-base shrink-0">+ زبون جديد</button>
+      <div id="posPartyRow" class="max-w-5xl mx-auto relative">
+        <div class="flex items-center gap-2">
+          <span id="posPartyBadge" class="hidden text-xs sm:text-sm font-black px-2.5 py-2.5 rounded-xl bg-amber-400 text-slate-950 shrink-0">📒 ذمم على:</span>
+          <input id="posPartyId" type="hidden" value="" />
+          <input id="posPartyNameInput" type="text" autocomplete="off"
+            placeholder="زبون نقدي / عام (أو اكتب اسم الزبون...)"
+            oninput="onPosPartyTextInput()"
+            onfocus="renderPosPartySuggestions()"
+            class="rounded-xl bg-white text-slate-950 border-2 border-emerald-600 px-3 py-2.5 font-black text-base flex-1 outline-none min-w-0" />
+          <button id="posAddPartyBtn" onclick="openPartyModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-base shrink-0">+ زبون</button>
+        </div>
+        <div id="posPartySuggest" class="hidden absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto bg-white text-slate-950 border-2 border-amber-400 rounded-2xl shadow-xl divide-y divide-slate-200"></div>
       </div>
     </div>
 
@@ -319,18 +325,20 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <h2 class="font-black text-lg text-slate-800">💳 الذمم والإيصالات والمصاريف</h2>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button onclick="openExpenseModal()" class="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold text-base">💸 إضافة مصروف</button>
-            <button onclick="openReceiptModal('in')" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">➕ إيصال قبض</button>
-            <button onclick="openReceiptModal('out')" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-base">➖ إيصال دفع</button>
+            <button onclick="openPurchaseInvoiceModal()" class="px-3 py-2 rounded-xl bg-teal-800 text-white font-bold text-base">📦 فاتورة شراء</button>
+            <button onclick="openExpenseModal()" class="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold text-base">💸 مصروف</button>
+            <button onclick="openReceiptModal('in')" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">➕ قبض</button>
+            <button onclick="openReceiptModal('out')" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-base">➖ دفع</button>
             <button onclick="openOpeningEntryModal()" class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold text-base">📑 قيد افتتاحي</button>
-            <button onclick="openPartyModal()" class="px-3 py-2 rounded-xl bg-teal-600 text-white font-bold text-base">👤 زبون/مورد جديد</button>
+            <button onclick="openPartyModal()" class="px-3 py-2 rounded-xl bg-emerald-900 text-white font-bold text-base">👤 زبون/مورد</button>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 border-b border-slate-200 pb-2">
-          <button onclick="setFinanceSubTab('parties')" id="finTabParties" class="tab-pill active px-3 py-1.5 rounded-xl border text-base font-bold">الزبائن والموردين</button>
-          <button onclick="setFinanceSubTab('expenses')" id="finTabExpenses" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold">المصاريف اليومية</button>
-          <button onclick="setFinanceSubTab('receipts')" id="finTabReceipts" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold">الإيصالات والقيود</button>
+        <div class="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
+          <button onclick="setFinanceSubTab('parties')" id="finTabParties" class="tab-pill active px-3 py-1.5 rounded-xl border text-base font-bold shrink-0">الزبائن والموردين</button>
+          <button onclick="setFinanceSubTab('purchases')" id="finTabPurchases" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold shrink-0">📦 فواتير الشراء</button>
+          <button onclick="setFinanceSubTab('expenses')" id="finTabExpenses" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold shrink-0">المصاريف اليومية</button>
+          <button onclick="setFinanceSubTab('receipts')" id="finTabReceipts" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold shrink-0">الإيصالات والقيود</button>
         </div>
 
         <div id="financeListContainer" class="space-y-2"></div>
@@ -549,7 +557,9 @@
             <option value="قطعة">قطعة</option>
             <option value="علبة">علبة</option>
             <option value="كيس">كيس</option>
-            <option value="كغ">كغ</option>
+            <option value="كغ">كغ (وزن)</option>
+            <option value="غرام">غرام</option>
+            <option value="كرتونة">كرتونة</option>
             <option value="لتر">لتر</option>
             <option value="طرد">طرد</option>
           </select>
