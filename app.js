@@ -226,22 +226,22 @@ function submitLockActivationCode() {
 
 // ==================== NAVIGATION (CASHIER-FIRST ARCHITECTURE) ====================
 function openCashierScreen() {
-  document.getElementById('tab-pos')?.classList.remove('hidden');
-  document.getElementById('mgmtHeader')?.classList.add('hidden');
-  document.getElementById('mgmtContainer')?.classList.add('hidden');
-  document.getElementById('mgmtNav')?.classList.add('hidden');
+  const posEl = document.getElementById('tab-pos');
+  const hdrEl = document.getElementById('mgmtHeader');
+  const mgmtEl = document.getElementById('mgmtContainer');
+  const navEl = document.getElementById('mgmtNav');
+  if (posEl) { posEl.classList.remove('hidden'); posEl.style.display = 'flex'; }
+  if (hdrEl) { hdrEl.classList.add('hidden'); hdrEl.style.display = 'none'; }
+  if (mgmtEl) { mgmtEl.classList.add('hidden'); mgmtEl.style.display = 'none'; }
+  if (navEl) { navEl.classList.add('hidden'); navEl.style.display = 'none'; }
   document.body.style.paddingBottom = '0px';
   renderPosAll();
+  window.scrollTo(0, 0);
   setTimeout(() => document.getElementById('posBarcodeInput')?.focus(), 60);
 }
 
 function exitCashierToMgmt(tab = 'items') {
-  document.getElementById('tab-pos')?.classList.add('hidden');
-  document.getElementById('mgmtHeader')?.classList.remove('hidden');
-  document.getElementById('mgmtContainer')?.classList.remove('hidden');
-  document.getElementById('mgmtNav')?.classList.remove('hidden');
-  document.body.style.paddingBottom = '86px';
-  switchTab(tab);
+  switchTab(tab || 'items');
 }
 
 function switchTab(tab) {
@@ -249,22 +249,32 @@ function switchTab(tab) {
     openCashierScreen();
     return;
   }
-  document.getElementById('tab-pos')?.classList.add('hidden');
-  document.getElementById('mgmtHeader')?.classList.remove('hidden');
-  document.getElementById('mgmtContainer')?.classList.remove('hidden');
-  document.getElementById('mgmtNav')?.classList.remove('hidden');
+  const posEl = document.getElementById('tab-pos');
+  const hdrEl = document.getElementById('mgmtHeader');
+  const mgmtEl = document.getElementById('mgmtContainer');
+  const navEl = document.getElementById('mgmtNav');
+  if (posEl) { posEl.classList.add('hidden'); posEl.style.display = 'none'; }
+  if (hdrEl) { hdrEl.classList.remove('hidden'); hdrEl.style.display = 'block'; }
+  if (mgmtEl) { mgmtEl.classList.remove('hidden'); mgmtEl.style.display = 'block'; }
+  if (navEl) { navEl.classList.remove('hidden'); navEl.style.display = 'block'; }
   document.body.style.paddingBottom = '86px';
 
   ['items', 'finance', 'reports', 'settings'].forEach(t => {
-    document.getElementById(`tab-${t}`)?.classList.toggle('hidden', t !== tab);
+    const sec = document.getElementById(`tab-${t}`);
+    if (sec) {
+      sec.classList.toggle('hidden', t !== tab);
+      sec.style.display = (t === tab) ? 'block' : 'none';
+    }
     document.getElementById(`nav-${t}`)?.classList.toggle('active', t === tab);
   });
   const strip = document.getElementById('dashSummaryStrip');
   if (strip) strip.classList.toggle('hidden', tab === 'settings');
+  refreshDashboardTop();
   if (tab === 'items') renderItemsList();
   if (tab === 'finance') renderFinanceTab();
   if (tab === 'reports') renderReports();
   if (tab === 'settings') renderSettingsTab();
+  window.scrollTo(0, 0);
 }
 
 function refreshDashboardTop() {
@@ -559,6 +569,43 @@ function closeCustomerCart(id, e) {
   renderPosAll();
 }
 
+function syncPosPartyControls(cart) {
+  const partySel = document.getElementById('posPartyId');
+  const badge = document.getElementById('posPartyBadge');
+  const addBtn = document.getElementById('posAddPartyBtn');
+  const paySel = document.getElementById('posPayMode');
+  const isCredit = cart.payMode === 'credit';
+
+  if (paySel) {
+    paySel.classList.toggle('bg-amber-400', isCredit);
+    paySel.classList.toggle('text-slate-950', isCredit);
+    paySel.classList.toggle('bg-emerald-900', !isCredit);
+    paySel.classList.toggle('text-white', !isCredit);
+  }
+  if (badge) badge.classList.toggle('hidden', !isCredit);
+
+  if (partySel) {
+    const sorted = [...state.parties].sort((a, b) => (a.role === 'customer' ? -1 : 1) - (b.role === 'customer' ? -1 : 1));
+    const firstLabel = isCredit
+      ? (sorted.length ? '⚠️ اختر الزبون للبيع الآجل...' : '⚠️ لا يوجد زبائن — اضغط (+ زبون جديد)')
+      : 'زبون نقدي / عام';
+    partySel.innerHTML = `<option value="">${firstLabel}</option>` +
+      sorted.map(p => `<option value="${p.id}">${esc(p.name)} (${p.role === 'supplier' ? 'مورد' : 'زبون'})</option>`).join('');
+    partySel.value = cart.partyId || '';
+    partySel.classList.toggle('border-amber-400', isCredit);
+    partySel.classList.toggle('bg-amber-50', isCredit);
+    partySel.classList.toggle('border-emerald-600', !isCredit);
+    partySel.classList.toggle('bg-white', !isCredit);
+  }
+
+  if (addBtn) {
+    addBtn.classList.toggle('bg-amber-400', isCredit && !cart.partyId);
+    addBtn.classList.toggle('text-slate-950', isCredit && !cart.partyId);
+    addBtn.classList.toggle('bg-emerald-700', !(isCredit && !cart.partyId));
+    addBtn.classList.toggle('text-white', !(isCredit && !cart.partyId));
+  }
+}
+
 function renderPosAll() {
   const cart = getActiveCart();
   // Tabs
@@ -577,13 +624,7 @@ function renderPosAll() {
   document.getElementById('posDiscountValue').value = cart.discountValue || '';
   const _pn = document.getElementById('posNote'); if (_pn) _pn.value = cart.note || '';
 
-  // Party options
-  const partySel = document.getElementById('posPartyId');
-  partySel.innerHTML = `<option value="">${cart.payMode === 'credit' ? 'اختر الطرف (مطلوب للآجل)...' : 'زبون نقدي / عام'}</option>` +
-    state.parties.map(p => `<option value="${p.id}">${esc(p.name)} (${p.role === 'supplier' ? 'مورد' : 'زبون'})</option>`).join('');
-  partySel.value = cart.partyId || '';
-  partySel.classList.toggle('border-amber-500', cart.payMode === 'credit');
-  partySel.classList.toggle('bg-amber-50', cart.payMode === 'credit');
+  syncPosPartyControls(cart);
 
   renderPosCategoryChips();
   renderPosQuickGrid();
@@ -597,14 +638,7 @@ function updateActiveCartMeta() {
   cart.payMode = document.getElementById('posPayMode').value;
   cart.currency = document.getElementById('posCurrency').value;
   cart.partyId = document.getElementById('posPartyId').value;
-  const partySel = document.getElementById('posPartyId');
-  if (partySel) {
-    partySel.classList.toggle('border-amber-500', cart.payMode === 'credit');
-    partySel.classList.toggle('bg-amber-50', cart.payMode === 'credit');
-    if (partySel.options[0]) {
-      partySel.options[0].textContent = cart.payMode === 'credit' ? 'اختر الطرف (مطلوب للآجل)...' : 'زبون نقدي / عام';
-    }
-  }
+  syncPosPartyControls(cart);
   if (prevCur !== cart.currency) {
     cart.lines.forEach(l => {
       const it = state.items.find(x => x.id === l.itemId);
@@ -809,7 +843,12 @@ function recalcPosTotals() {
 function savePosInvoice(andShare = false) {
   const cart = getActiveCart();
   if (!cart.lines.length) return toast('أضف مادة واحدة على الأقل', true);
-  if (cart.payMode === 'credit' && !cart.partyId) return toast('يرجى اختيار الزبون أو المورد للفاتورة الآجلة', true);
+  if (cart.payMode === 'credit' && !cart.partyId) {
+    toast('⚠️ البيع آجل: اختر الزبون أو أضف زبوناً جديداً أولاً', true);
+    if (!state.parties.length) openPartyModal();
+    else document.getElementById('posPartyId')?.focus();
+    return;
+  }
 
   cart.note = (document.getElementById('posNote')?.value || '').trim();
   const { subtotal, discount, finalTotal } = computeCartTotals(cart);
@@ -876,7 +915,9 @@ function savePosInvoice(andShare = false) {
   saveState();
   clearActiveCart();
   renderPosAll();
-  toast('✅ تم حفظ الفاتورة وتحديث الصندوق والمخزون');
+  toast(inv.payMode === 'cash'
+    ? '✅ تم حفظ الفاتورة وتحديث الصندوق والمخزون والربح'
+    : `✅ تم حفظ الفاتورة الآجلة على ذمة (${inv.partyName}) وتحديث المخزون والربح`);
   if (andShare) openInvoiceShareModal(inv);
 }
 
@@ -1265,14 +1306,20 @@ function renderFinanceTab() {
   if (financeSubTab === 'parties') {
     if (!state.parties.length) { el.innerHTML = `<div class="text-center text-slate-400 py-6 font-bold">لا يوجد زبائن أو موردين بعد</div>`; return; }
     el.innerHTML = state.parties.map(p => `
-      <div class="p-3 rounded-2xl bg-slate-50 border flex items-center justify-between gap-2">
-        <div>
-          <div class="font-black text-base">${esc(p.name)} <span class="text-sm font-bold text-slate-500">(${p.role === 'supplier' ? 'مورد' : 'زبون'})</span></div>
-          <div class="text-sm text-slate-500 num">${esc(p.phone || '')}</div>
+      <div class="p-3 rounded-2xl bg-slate-50 border space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="font-black text-base">${esc(p.name)} <span class="text-sm font-bold text-slate-500">(${p.role === 'supplier' ? 'مورد' : 'زبون'})</span></div>
+            <div class="text-sm text-slate-500 num">${esc(p.phone || '')}</div>
+          </div>
+          <div class="text-left num text-sm font-black">
+            <div class="${p.balanceUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtMoney(p.balanceUsd, 'USD')} ${p.balanceUsd > 0 ? '(لنا)' : p.balanceUsd < 0 ? '(علينا)' : ''}</div>
+            <div class="${p.balanceSyp >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtMoney(p.balanceSyp, 'SYP')} ${p.balanceSyp > 0 ? '(لنا)' : p.balanceSyp < 0 ? '(علينا)' : ''}</div>
+          </div>
         </div>
-        <div class="text-left num text-sm font-black">
-          <div class="${p.balanceUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtMoney(p.balanceUsd, 'USD')} ${p.balanceUsd > 0 ? '(لنا)' : p.balanceUsd < 0 ? '(علينا)' : ''}</div>
-          <div class="${p.balanceSyp >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtMoney(p.balanceSyp, 'SYP')} ${p.balanceSyp > 0 ? '(لنا)' : p.balanceSyp < 0 ? '(علينا)' : ''}</div>
+        <div class="flex items-center gap-2 pt-1 border-t border-slate-200">
+          <button onclick="openPartyStatement('${p.id}')" class="flex-1 py-1.5 rounded-xl bg-white border border-slate-300 font-bold text-sm text-slate-800">📑 كشف حساب</button>
+          <button onclick="openReceiptModalForParty('${p.id}','${p.role === 'supplier' ? 'out' : 'in'}')" class="flex-1 py-1.5 rounded-xl bg-emerald-700 text-white font-bold text-sm">${p.role === 'supplier' ? '➖ دفع لمورد' : '➕ قبض من زبون'}</button>
         </div>
       </div>
     `).join('');
@@ -1361,6 +1408,64 @@ function deleteExpense(id) {
   toast('تم حذف المصروف وإعادة المبلغ للصندوق');
 }
 
+
+function openReceiptModalForParty(partyId, type) {
+  openReceiptModal(type);
+  const sel = document.getElementById('recPartyId');
+  if (sel) sel.value = partyId;
+}
+
+function openPartyStatement(partyId) {
+  const p = state.parties.find(x => x.id === partyId);
+  if (!p) return;
+  const docLabels = { sale: '🛒 مبيع آجل', sale_return: '↩️ مرتجع مبيع', purchase: '📦 شراء آجل', purchase_return: '↩️ مرتجع شراء' };
+  const rows = [
+    ...state.invoices.filter(i => i.partyId === partyId).map(i => ({
+      date: i.date,
+      label: `${docLabels[i.docType] || i.docType} (${i.payMode === 'cash' ? 'نقدي' : 'آجل'})`,
+      amount: fmtMoney(i.finalTotal, i.currency),
+      note: i.note || ''
+    })),
+    ...state.receipts.filter(r => r.partyId === partyId).map(r => ({
+      date: r.date,
+      label: r.type === 'in' ? '➕ إيصال قبض' : '➖ إيصال دفع',
+      amount: fmtMoney(r.amount, r.currency),
+      note: r.note || ''
+    })),
+    ...state.openingEntries.filter(o => o.partyId === partyId).map(o => ({
+      date: o.date,
+      label: o.direction === 'receivable' ? '📑 رصيد افتتاحي (لنا)' : '📑 رصيد افتتاحي (علينا)',
+      amount: fmtMoney(o.amount, o.currency),
+      note: o.note || ''
+    }))
+  ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+  openGenericModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div>
+          <h3 class="font-black text-lg">📑 كشف حساب: ${esc(p.name)}</h3>
+          <div class="text-sm font-bold text-slate-600 num">
+            الرصيد: ${fmtMoney(p.balanceUsd, 'USD')} | ${fmtMoney(p.balanceSyp, 'SYP')}
+          </div>
+        </div>
+        <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="max-h-72 overflow-y-auto space-y-1.5">
+        ${rows.length ? rows.map(r => `
+          <div class="p-2.5 rounded-xl bg-slate-50 border flex items-center justify-between text-sm">
+            <div>
+              <div class="font-black">${esc(r.label)}</div>
+              <div class="text-xs text-slate-500 num">${r.date} ${r.note ? '• ' + esc(r.note) : ''}</div>
+            </div>
+            <div class="num font-black text-emerald-800">${r.amount}</div>
+          </div>
+        `).join('') : '<div class="text-center text-slate-400 py-6 font-bold">لا توجد حركات مسجلة لهذا الطرف</div>'}
+      </div>
+    </div>
+  `);
+}
+
 function openPartyModal() {
   openGenericModal(`
     <div class="space-y-3">
@@ -1378,12 +1483,22 @@ function openPartyModal() {
 function saveParty() {
   const name = document.getElementById('ptyName').value.trim();
   if (!name) return toast('أدخل الاسم', true);
-  state.parties.unshift({ id: uid('pty'), name, phone: document.getElementById('ptyPhone').value.trim(), role: document.getElementById('ptyRole').value, balanceUsd: 0, balanceSyp: 0 });
+  const newParty = {
+    id: uid('pty'),
+    name,
+    phone: document.getElementById('ptyPhone').value.trim(),
+    role: document.getElementById('ptyRole').value,
+    balanceUsd: 0,
+    balanceSyp: 0
+  };
+  state.parties.unshift(newParty);
+  const cart = getActiveCart();
+  if (cart) cart.partyId = newParty.id;
   saveState();
   closeGenericModal();
   renderFinanceTab();
   renderPosAll();
-  toast('✅ تم إضافة الطرف');
+  toast(`✅ تم إضافة (${name}) وربطه بالفاتورة`);
 }
 
 function openReceiptModal(type) {
@@ -1526,7 +1641,7 @@ function renderReports() {
   if (document.getElementById('repFrom').value) fromDate = document.getElementById('repFrom').value;
   if (document.getElementById('repTo').value) toDate = document.getElementById('repTo').value;
 
-  let grossSalesUsd = 0, discountsUsd = 0, returnsUsd = 0, cogsUsd = 0, expensesUsd = 0;
+  let grossSalesUsd = 0, discountsUsd = 0, returnsUsd = 0, cogsUsd = 0, expensesUsd = 0, purchasesUsd = 0;
   state.invoices.filter(i => i.date >= fromDate && i.date <= toDate).forEach(inv => {
     if (inv.docType === 'sale') {
       grossSalesUsd += toUsd(inv.subtotal, inv.currency, inv.rate);
@@ -1535,8 +1650,20 @@ function renderReports() {
     } else if (inv.docType === 'sale_return') {
       returnsUsd += toUsd(inv.finalTotal, inv.currency, inv.rate);
       cogsUsd -= num(inv.cogsUsd);
+    } else if (inv.docType === 'purchase') {
+      purchasesUsd += toUsd(inv.finalTotal, inv.currency, inv.rate);
+    } else if (inv.docType === 'purchase_return') {
+      purchasesUsd -= toUsd(inv.finalTotal, inv.currency, inv.rate);
     }
   });
+  let receivablesUsd = 0, payablesUsd = 0;
+  state.parties.forEach(p => {
+    const balUsd = num(p.balanceUsd) + toUsd(p.balanceSyp, 'SYP');
+    if (balUsd > 0) receivablesUsd += balUsd;
+    else if (balUsd < 0) payablesUsd += Math.abs(balUsd);
+  });
+  let invCostValUsd = 0;
+  state.items.forEach(it => { invCostValUsd += Math.max(0, num(it.stock)) * toUsd(it.costPrice, it.costCurrency); });
   state.expenses.filter(e => e.date >= fromDate && e.date <= toDate).forEach(e => {
     expensesUsd += toUsd(e.amount, e.currency, e.rate);
   });
@@ -1563,13 +1690,21 @@ function renderReports() {
         <span>(=) صافي الربح الحقيقي:</span>
         <span class="num">${fmtMoney(netProfitUsd, 'USD')} (${fmtMoney(netProfitUsd * rate, 'SYP')})</span>
       </div>
+      <div class="border-t pt-2 mt-2 space-y-1 text-sm text-slate-700">
+        <div class="flex justify-between"><span>📦 صافي المشتريات (بالفترة):</span><span class="num">${fmtMoney(purchasesUsd, 'USD')}</span></div>
+        <div class="flex justify-between text-emerald-800"><span>📒 ذمم الزبائن (لنا):</span><span class="num">${fmtMoney(receivablesUsd, 'USD')}</span></div>
+        <div class="flex justify-between text-rose-700"><span>📒 ذمم الموردين (علينا):</span><span class="num">${fmtMoney(payablesUsd, 'USD')}</span></div>
+        <div class="flex justify-between"><span>🏪 قيمة المخزون الحالي (تكلفة):</span><span class="num">${fmtMoney(invCostValUsd, 'USD')}</span></div>
+        <div class="flex justify-between font-black text-slate-900"><span>💵 الصندوق الحالي:</span><span class="num">${fmtMoney(state.cashbox.USD, 'USD')} | ${fmtMoney(state.cashbox.SYP, 'SYP')}</span></div>
+      </div>
     </div>
   `;
 
+  const docTypeAr = { sale: '🛒 مبيع', sale_return: '↩️ مرتجع مبيع', purchase: '📦 شراء', purchase_return: '↩️ مرتجع شراء' };
   document.getElementById('recentInvoicesContainer').innerHTML = state.invoices.slice(0, 20).map(inv => `
     <div class="p-2.5 rounded-xl bg-slate-50 border flex items-center justify-between text-sm">
       <div>
-        <div class="font-black">${inv.docType} • ${esc(inv.partyName)}</div>
+        <div class="font-black">${docTypeAr[inv.docType] || inv.docType} • ${esc(inv.partyName)}</div>
         <div class="text-slate-500 num">${inv.date} • ${inv.payMode === 'cash' ? 'نقدي' : 'ذمم'}</div>
       </div>
       <div class="flex items-center gap-2">
