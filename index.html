@@ -35,7 +35,7 @@
       font-family: 'Cairo', system-ui, -apple-system, sans-serif;
       background: #f1f5f9;
       color: #0f172a;
-      font-size: 16px;
+      font-size: 19px;
       line-height: 1.5;
       margin: 0;
       padding-bottom: 86px;
@@ -52,7 +52,7 @@
       border: 1.5px solid #cbd5e1;
       border-radius: 12px;
       padding: 10px 12px;
-      font-size: 16px;
+      font-size: 19px;
       font-weight: 700;
       color: #0f172a;
       outline: none;
@@ -109,8 +109,11 @@
       100% { box-shadow: 0 0 0 16px rgba(16, 185, 129, 0); }
     }
     @media print {
-      .no-print { display: none !important; }
-      body { background: #fff; padding: 0; }
+      @page { margin: 1.5mm; }
+      .no-print, header, nav, main, .modal-backdrop { display: none !important; }
+      * { color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      #thermalPrintArea { display: block !important; width: 100%; max-width: var(--print-width, 80mm); margin: 0 auto; font-size: 15px; font-weight: 800; color: #000; }
+      body { background: #fff; padding: 0; margin: 0; }
     }
   </style>
 </head>
@@ -123,10 +126,10 @@
         <img src="./icon-192x192.png" alt="Logo" class="w-10 h-10 rounded-xl border border-emerald-700 shrink-0" />
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <h1 id="headerShopName" class="font-black text-base sm:text-lg truncate">المحاسب برو — ماركت</h1>
-            <span class="text-[11px] bg-amber-400 text-slate-950 font-black px-2 py-0.5 rounded-full shrink-0">v1</span>
+            <h1 id="headerShopName" class="font-black text-lg sm:text-xl truncate">المحاسب برو — ماركت</h1>
+            <span class="text-base bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v2</span>
           </div>
-          <div class="text-xs text-emerald-200 flex items-center gap-2 flex-wrap">
+          <div class="text-base text-emerald-200 flex items-center gap-2 flex-wrap">
             <span>الصرف: <b id="hdrRate" class="num text-amber-300">15,000</b> ل.س/$</span>
             <span>•</span>
             <span id="hdrTrialBadge" class="text-emerald-100">نسخة تجريبية</span>
@@ -135,13 +138,13 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button onclick="openLaserScanner('pos')" class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm flex items-center gap-1.5 shadow active:scale-95">
+        <button onclick="openLaserScanner('pos')" class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base flex items-center gap-1.5 shadow active:scale-95">
           <span>📷</span><span class="hidden sm:inline">مسح ليزري</span>
         </button>
-        <button onclick="openDrawerModal()" class="px-2.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-sm active:scale-95" title="مطابقة درج الكاش">
+        <button onclick="openDrawerModal()" class="px-2.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-base active:scale-95" title="مطابقة درج الكاش">
           💵 الدرج
         </button>
-        <button onclick="switchTab('settings')" class="px-2.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 font-bold text-sm active:scale-95" title="الإعدادات والنسخ">
+        <button onclick="switchTab('settings')" class="px-2.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 font-bold text-base active:scale-95" title="الإعدادات والنسخ">
           ⚙️
         </button>
       </div>
@@ -151,22 +154,30 @@
   <!-- ==================== MAIN CONTAINER ==================== -->
   <main class="max-w-5xl mx-auto px-3 pt-3 space-y-3">
 
-    <!-- Quick Cashbox & Summary Strip -->
-    <section class="no-print grid grid-cols-2 sm:grid-cols-4 gap-2">
+    <!-- Quick Cashbox & Summary Strip (Collapsible so POS stays clean) -->
+    <div class="no-print flex items-center justify-between gap-2">
+      <button onclick="document.getElementById('dashSummaryStrip').classList.toggle('hidden')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-emerald-900 shadow-sm">
+        📊 ملخص الصندوق واليوم ▾
+      </button>
+      <button onclick="toggleCashierFocusMode()" id="btnCashierFocus" class="px-3 py-1.5 rounded-xl bg-emerald-800 text-white text-sm font-extrabold shadow-sm">
+        🖥️ شاشة الكاشير الكاملة (وضع البيع)
+      </button>
+    </div>
+    <section id="dashSummaryStrip" class="no-print hidden grid grid-cols-2 sm:grid-cols-4 gap-2">
       <div class="soft-card p-3 bg-gradient-to-br from-emerald-900 to-emerald-800 text-white border-0">
-        <div class="text-xs text-emerald-200 font-bold">صندوق الدولار</div>
+        <div class="text-base text-emerald-200 font-bold">صندوق الدولار</div>
         <div id="dashCashUsd" class="num text-xl font-black mt-0.5">$0.00</div>
       </div>
       <div class="soft-card p-3 bg-gradient-to-br from-teal-900 to-teal-800 text-white border-0">
-        <div class="text-xs text-teal-200 font-bold">صندوق الليرة</div>
+        <div class="text-base text-teal-200 font-bold">صندوق الليرة</div>
         <div id="dashCashSyp" class="num text-xl font-black mt-0.5">0 ل.س</div>
       </div>
       <div class="soft-card p-3">
-        <div class="text-xs text-slate-500 font-bold">مبيعات اليوم</div>
+        <div class="text-base text-slate-500 font-bold">مبيعات اليوم</div>
         <div id="dashTodaySales" class="num text-lg font-black text-emerald-700 mt-0.5">$0.00</div>
       </div>
       <div class="soft-card p-3">
-        <div class="text-xs text-slate-500 font-bold">صافي ربح اليوم</div>
+        <div class="text-base text-slate-500 font-bold">صافي ربح اليوم</div>
         <div id="dashTodayProfit" class="num text-lg font-black text-amber-600 mt-0.5">$0.00</div>
       </div>
     </section>
@@ -177,24 +188,24 @@
       <div class="soft-card p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap" id="posCustomerTabs"></div>
-          <button onclick="addCustomerCartTab()" class="px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 font-extrabold text-xs hover:bg-emerald-200">
+          <button onclick="addCustomerCartTab()" class="px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 font-extrabold text-base hover:bg-emerald-200">
             + زبون جديد
           </button>
         </div>
 
         <!-- Invoice Type, Payment Mode, Currency -->
         <div class="grid grid-cols-3 gap-2">
-          <select id="posDocType" onchange="updateActiveCartMeta()" class="soft-input text-sm">
+          <select id="posDocType" onchange="updateActiveCartMeta()" class="soft-input text-base">
             <option value="sale">🛒 مبيع</option>
             <option value="purchase">📦 شراء</option>
             <option value="sale_return">↩️ مرتجع مبيع</option>
             <option value="purchase_return">↪️ مرتجع شراء</option>
           </select>
-          <select id="posPayMode" onchange="updateActiveCartMeta()" class="soft-input text-sm">
+          <select id="posPayMode" onchange="updateActiveCartMeta()" class="soft-input text-base">
             <option value="cash">💵 نقدي</option>
             <option value="credit">📒 آجل (ذمم)</option>
           </select>
-          <select id="posCurrency" onchange="updateActiveCartMeta()" class="soft-input text-sm">
+          <select id="posCurrency" onchange="updateActiveCartMeta()" class="soft-input text-base">
             <option value="SYP">ل.س (SYP)</option>
             <option value="USD">دولار ($)</option>
           </select>
@@ -202,10 +213,10 @@
 
         <!-- Party selector + AI Invoice Scan button -->
         <div class="flex items-center gap-2">
-          <select id="posPartyId" onchange="updateActiveCartMeta()" class="soft-input flex-1 text-sm">
+          <select id="posPartyId" onchange="updateActiveCartMeta()" class="soft-input flex-1 text-base">
             <option value="">زبون نقدي / عام</option>
           </select>
-          <button onclick="openAiInvoiceModal()" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shrink-0">
+          <button onclick="openAiInvoiceModal()" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shrink-0">
             🤖 تفريغ فاتورة AI
           </button>
         </div>
@@ -213,54 +224,60 @@
 
       <!-- Real-Time Barcode + Quick Search Bar -->
       <div class="soft-card p-3 space-y-2 border-2 border-emerald-500">
-        <div class="flex items-center justify-between text-xs font-bold text-emerald-800">
+        <div class="flex items-center justify-between text-base font-bold text-emerald-800">
           <span>🔫 جاهز لقارئ الباركود الليزري (USB / Bluetooth) أو المسح المباشر</span>
           <span id="scannerStatusPill" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">نشط</span>
         </div>
         <div class="flex items-center gap-2">
           <input id="posBarcodeInput" type="text" autocomplete="off"
-            placeholder="امسح الباركود بالليزر أو اكتب اسم المادة..."
+            placeholder="🔫 امسح الباركود أو اكتب اسم المادة..." style="font-size:19px;padding:14px 16px;"
             class="soft-input flex-1 text-base"
             onkeydown="handlePosBarcodeKeydown(event)"
             oninput="renderPosSearchSuggestions()" />
-          <button onclick="openLaserScanner('pos')" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-sm shrink-0 flex items-center gap-1">
+          <button onclick="openLaserScanner('pos')" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shrink-0 flex items-center gap-1">
             <span>🔦</span><span>كاميرا ليزر</span>
           </button>
         </div>
         <!-- Quick Search Suggestions -->
         <div id="posSuggestions" class="hidden max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white"></div>
 
-        <!-- Category Quick Filter Chips -->
-        <div id="posCategoryChips" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
-        <div id="posQuickGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto"></div>
+        <div class="flex items-center justify-between pt-1">
+          <button type="button" onclick="document.getElementById('posQuickBrowseWrap').classList.toggle('hidden')" class="text-sm font-extrabold text-emerald-800 hover:underline">
+            📦 إظهار / إخفاء قائمة الأصناف السريعة ▾
+          </button>
+        </div>
+        <div id="posQuickBrowseWrap" class="hidden space-y-2">
+          <div id="posCategoryChips" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+          <div id="posQuickGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto"></div>
+        </div>
       </div>
 
       <!-- Cart Lines -->
       <div class="soft-card p-3 space-y-2.5">
         <div class="flex items-center justify-between">
           <h2 class="font-black text-base text-slate-800">🧾 بنود الفاتورة (<span id="posLineCount">0</span>)</h2>
-          <button onclick="clearActiveCart()" class="text-xs font-bold text-rose-600 hover:underline">تفريغ السلة</button>
+          <button onclick="clearActiveCart()" class="text-base font-bold text-rose-600 hover:underline">تفريغ السلة</button>
         </div>
         <div id="posCartLines" class="space-y-2"></div>
 
         <!-- 3-Mode Flexible Discount & Totals -->
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
-          <div class="flex items-center justify-between text-sm font-bold text-slate-600">
+          <div class="flex items-center justify-between text-base font-bold text-slate-600">
             <span>المجموع قبل الحسم:</span>
             <span id="posSubtotalLabel" class="num text-base font-black text-slate-900">0</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
             <div class="flex items-center gap-1.5">
-              <select id="posDiscountMode" onchange="onDiscountInputChange()" class="soft-input text-sm py-2">
+              <select id="posDiscountMode" onchange="onDiscountInputChange()" class="soft-input text-base py-2">
                 <option value="amount">حسم مبلغ</option>
                 <option value="percent">حسم نسبة %</option>
                 <option value="final_total">تعديل الإجمالي النهائي</option>
               </select>
               <input id="posDiscountValue" type="number" step="any" min="0" placeholder="0"
-                oninput="onDiscountInputChange()" class="soft-input num w-full text-sm py-2" />
+                oninput="onDiscountInputChange()" class="soft-input num w-full text-base py-2" />
             </div>
-            <div class="text-sm font-bold text-rose-700 flex items-center justify-between sm:justify-end gap-2">
+            <div class="text-base font-bold text-rose-700 flex items-center justify-between sm:justify-end gap-2">
               <span>الحسم المحسوب (يُخصم من الربح):</span>
               <span id="posComputedDiscountLabel" class="num font-black">0</span>
             </div>
@@ -270,11 +287,11 @@
             <span class="text-base font-black text-emerald-900">الصافي المطلوب:</span>
             <div class="text-left">
               <div id="posFinalTotalLabel" class="num text-2xl font-black text-emerald-700">0</div>
-              <div id="posFinalEquivLabel" class="num text-xs font-bold text-slate-500"></div>
+              <div id="posFinalEquivLabel" class="num text-base font-bold text-slate-500"></div>
             </div>
           </div>
 
-          <input id="posNote" type="text" placeholder="ملاحظة للفاتورة (اختياري)..." class="soft-input w-full text-sm py-2" />
+          <input id="posNote" type="text" placeholder="ملاحظة للفاتورة (اختياري)..." class="soft-input w-full text-base py-2" />
 
           <div class="grid grid-cols-2 gap-2">
             <button onclick="savePosInvoice(false)" class="py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-base shadow active:scale-95">
@@ -294,23 +311,23 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <h2 class="font-black text-lg text-slate-800">📦 الأصناف والباركود والمستودع</h2>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button onclick="openItemModal()" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-sm">+ مادة جديدة</button>
-            <button onclick="openSmartImportModal()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-sm">📥 استيراد Excel ذكي</button>
-            <button onclick="openOpeningStockModal()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">📋 بضاعة أول المدة</button>
-            <button onclick="openStocktakeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold text-sm">🔍 جرد مستودع</button>
+            <button onclick="openItemModal()" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">+ مادة جديدة</button>
+            <button onclick="openSmartImportModal()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-base">📥 استيراد Excel ذكي</button>
+            <button onclick="openOpeningStockModal()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-base">📋 بضاعة أول المدة</button>
+            <button onclick="openStocktakeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold text-base">🔍 جرد مستودع</button>
           </div>
         </div>
 
         <div class="flex items-center gap-2 flex-wrap">
-          <input id="itemsSearchInput" type="text" placeholder="ابحث بالاسم أو أي باركود من الـ 15..." oninput="renderItemsList()" class="soft-input flex-1 text-sm" />
-          <select id="itemsCategoryFilter" onchange="renderItemsList()" class="soft-input text-sm">
+          <input id="itemsSearchInput" type="text" placeholder="ابحث بالاسم أو أي باركود من الـ 15..." oninput="renderItemsList()" class="soft-input flex-1 text-base" />
+          <select id="itemsCategoryFilter" onchange="renderItemsList()" class="soft-input text-base">
             <option value="">كل التصنيفات</option>
           </select>
-          <button onclick="openLaserScanner('item_search')" class="px-3 py-2.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-sm">🔦 بحث بالليزر</button>
+          <button onclick="openLaserScanner('item_search')" class="px-3 py-2.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-base">🔦 بحث بالليزر</button>
         </div>
 
         <!-- Instant Warehouse Valuation -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-sm">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-base">
           <div>عدد المواد: <b id="invTotalCount" class="num">0</b></div>
           <div>قيمة المخزون (تكلفة): <b id="invTotalCostUsd" class="num text-emerald-800">$0.00</b></div>
           <div>نواقص المخزون: <b id="invLowCount" class="num text-rose-700">0</b></div>
@@ -326,18 +343,18 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <h2 class="font-black text-lg text-slate-800">💳 الذمم والإيصالات والمصاريف</h2>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button onclick="openExpenseModal()" class="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold text-sm">💸 إضافة مصروف</button>
-            <button onclick="openReceiptModal('in')" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-sm">➕ إيصال قبض</button>
-            <button onclick="openReceiptModal('out')" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">➖ إيصال دفع</button>
-            <button onclick="openOpeningEntryModal()" class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold text-sm">📑 قيد افتتاحي</button>
-            <button onclick="openPartyModal()" class="px-3 py-2 rounded-xl bg-teal-600 text-white font-bold text-sm">👤 زبون/مورد جديد</button>
+            <button onclick="openExpenseModal()" class="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold text-base">💸 إضافة مصروف</button>
+            <button onclick="openReceiptModal('in')" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">➕ إيصال قبض</button>
+            <button onclick="openReceiptModal('out')" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-base">➖ إيصال دفع</button>
+            <button onclick="openOpeningEntryModal()" class="px-3 py-2 rounded-xl bg-slate-700 text-white font-bold text-base">📑 قيد افتتاحي</button>
+            <button onclick="openPartyModal()" class="px-3 py-2 rounded-xl bg-teal-600 text-white font-bold text-base">👤 زبون/مورد جديد</button>
           </div>
         </div>
 
         <div class="flex items-center gap-2 border-b border-slate-200 pb-2">
-          <button onclick="setFinanceSubTab('parties')" id="finTabParties" class="tab-pill active px-3 py-1.5 rounded-xl border text-sm font-bold">الزبائن والموردين</button>
-          <button onclick="setFinanceSubTab('expenses')" id="finTabExpenses" class="tab-pill px-3 py-1.5 rounded-xl border text-sm font-bold">المصاريف اليومية</button>
-          <button onclick="setFinanceSubTab('receipts')" id="finTabReceipts" class="tab-pill px-3 py-1.5 rounded-xl border text-sm font-bold">الإيصالات والقيود</button>
+          <button onclick="setFinanceSubTab('parties')" id="finTabParties" class="tab-pill active px-3 py-1.5 rounded-xl border text-base font-bold">الزبائن والموردين</button>
+          <button onclick="setFinanceSubTab('expenses')" id="finTabExpenses" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold">المصاريف اليومية</button>
+          <button onclick="setFinanceSubTab('receipts')" id="finTabReceipts" class="tab-pill px-3 py-1.5 rounded-xl border text-base font-bold">الإيصالات والقيود</button>
         </div>
 
         <div id="financeListContainer" class="space-y-2"></div>
@@ -350,21 +367,21 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <h2 class="font-black text-lg text-slate-800">📊 الأرباح والخسائر والتقارير</h2>
           <div class="flex items-center gap-2">
-            <button onclick="shareReportAsImage('pnlReportBox', 'تقرير_الأرباح_والخسائر')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-sm">🖼️ مشاركة صورة</button>
-            <button onclick="printReportBox('pnlReportBox')" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold text-sm">📄 PDF / طباعة</button>
+            <button onclick="shareReportAsImage('pnlReportBox', 'تقرير_الأرباح_والخسائر')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-base">🖼️ مشاركة صورة</button>
+            <button onclick="printReportBox('pnlReportBox')" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold text-base">📄 PDF / طباعة</button>
           </div>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <select id="repPeriod" onchange="renderReports()" class="soft-input text-sm">
+          <select id="repPeriod" onchange="renderReports()" class="soft-input text-base">
             <option value="today">اليوم</option>
             <option value="week">آخر 7 أيام</option>
             <option value="month" selected>هذا الشهر</option>
             <option value="all">كل الفترات</option>
           </select>
-          <input id="repFrom" type="date" onchange="renderReports()" class="soft-input text-sm" />
-          <input id="repTo" type="date" onchange="renderReports()" class="soft-input text-sm" />
-          <button onclick="openDrawerModal()" class="py-2 rounded-xl bg-emerald-700 text-white font-bold text-sm">💵 جرد الدرج الصافي</button>
+          <input id="repFrom" type="date" onchange="renderReports()" class="soft-input text-base" />
+          <input id="repTo" type="date" onchange="renderReports()" class="soft-input text-base" />
+          <button onclick="openDrawerModal()" class="py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">💵 جرد الدرج الصافي</button>
         </div>
 
         <div id="pnlReportBox" class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"></div>
@@ -382,48 +399,72 @@
         <h2 class="font-black text-lg text-slate-800">⚙️ إعدادات الماركت والعملات</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="text-xs font-bold text-slate-600">اسم السوبر ماركت</label>
+            <label class="text-base font-bold text-slate-600">اسم السوبر ماركت</label>
             <input id="setShopName" type="text" class="soft-input w-full mt-1" />
           </div>
           <div>
-            <label class="text-xs font-bold text-slate-600">سعر الصرف (ل.س لكل 1 دولار)</label>
+            <label class="text-base font-bold text-slate-600">سعر الصرف (ل.س لكل 1 دولار)</label>
             <input id="setExchangeRate" type="number" step="any" class="soft-input num w-full mt-1" />
           </div>
           <div>
-            <label class="text-xs font-bold text-slate-600">العملة الافتراضية للبيع</label>
+            <label class="text-base font-bold text-slate-600">العملة الافتراضية للبيع</label>
             <select id="setDefaultCurrency" class="soft-input w-full mt-1">
               <option value="SYP">ليرة سورية (SYP)</option>
               <option value="USD">دولار أمريكي (USD)</option>
             </select>
           </div>
           <div>
-            <label class="text-xs font-bold text-slate-600">تصنيفات المواد (مفصولة بفاصلة)</label>
+            <label class="text-base font-bold text-slate-600">تصنيفات المواد (مفصولة بفاصلة)</label>
             <input id="setCategories" type="text" class="soft-input w-full mt-1" />
           </div>
         </div>
         <button onclick="saveSettings()" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black">💾 حفظ الإعدادات</button>
       </div>
 
+      <!-- Thermal Receipt Printer Settings -->
+      <div class="soft-card p-4 space-y-2.5 border-2 border-slate-200">
+        <h3 class="font-black text-lg text-slate-900">🖨️ طابعة الفواتير الحرارية</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-sm font-bold text-slate-600">مقاس الورق</label>
+            <select id="setPrinterWidth" class="soft-input w-full mt-1">
+              <option value="80mm">حرارية 80 مم (سوبرماركت)</option>
+              <option value="58mm">حرارية 58 مم (صغيرة)</option>
+              <option value="A4">ورق عادي A4</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-sm font-bold text-slate-600">عبارة أسفل الفاتورة</label>
+            <input id="setReceiptFooter" type="text" placeholder="شكراً لزيارتكم — أهلاً وسهلاً" class="soft-input w-full mt-1" />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button onclick="connectBluetoothPrinter()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-base">📶 ربط طابعة بلوتوث</button>
+          <button onclick="testThermalPrint()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-base">🖨️ طباعة تجريبية</button>
+        </div>
+        <div id="btPrinterStatus" class="text-sm font-bold text-slate-500">الطابعة الحالية: طباعة النظام / PDF</div>
+      </div>
+
       <!-- Barcode Hardware & Laser Diagnostic Card -->
       <div class="soft-card p-4 space-y-2 border-2 border-emerald-200">
         <h3 class="font-black text-base text-emerald-900">🔫 فحص جاهزية قارئ الباركود</h3>
-        <p id="barcodeDiagInfo" class="text-sm text-slate-700 font-semibold"></p>
-        <button onclick="openLaserScanner('diag')" class="px-4 py-2 rounded-xl bg-emerald-700 text-white font-bold text-sm">🔦 فتح فحص القارئ الليزري المباشر</button>
+        <p id="barcodeDiagInfo" class="text-base text-slate-700 font-semibold"></p>
+        <button onclick="openLaserScanner('diag')" class="px-4 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">🔦 فتح فحص القارئ الليزري المباشر</button>
       </div>
 
       <!-- Local & Google Drive Backup -->
       <div class="soft-card p-4 space-y-2.5">
         <h3 class="font-black text-base text-slate-800">☁️ النسخ الاحتياطي والاستعادة (منفصل عن المحاسب برو)</h3>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button onclick="exportLocalBackup()" class="py-2.5 rounded-xl bg-slate-800 text-white font-bold text-sm">⬇️ نسخة محلية</button>
-          <label class="py-2.5 rounded-xl bg-slate-200 text-slate-900 font-bold text-sm text-center cursor-pointer">
+          <button onclick="exportLocalBackup()" class="py-2.5 rounded-xl bg-slate-800 text-white font-bold text-base">⬇️ نسخة محلية</button>
+          <label class="py-2.5 rounded-xl bg-slate-200 text-slate-900 font-bold text-base text-center cursor-pointer">
             ⬆️ استعادة محلية
             <input type="file" accept=".json" onchange="importLocalBackup(event)" class="hidden" />
           </label>
-          <button onclick="backupToGoogleDrive()" class="py-2.5 rounded-xl bg-emerald-700 text-white font-bold text-sm">☁️ حفظ على Drive</button>
-          <button onclick="restoreFromGoogleDrive()" class="py-2.5 rounded-xl bg-teal-700 text-white font-bold text-sm">🔄 استعادة من Drive</button>
+          <button onclick="backupToGoogleDrive()" class="py-2.5 rounded-xl bg-emerald-700 text-white font-bold text-base">☁️ حفظ على Drive</button>
+          <button onclick="restoreFromGoogleDrive()" class="py-2.5 rounded-xl bg-teal-700 text-white font-bold text-base">🔄 استعادة من Drive</button>
         </div>
-        <div id="driveBackupStatus" class="text-xs font-bold text-slate-500"></div>
+        <div id="driveBackupStatus" class="text-base font-bold text-slate-500"></div>
       </div>
 
       <!-- License & Activation Box (Same MP-... -> ACT-... keys) -->
@@ -431,17 +472,17 @@
         <h3 class="font-black text-base text-slate-800">🔐 الترخيص وتفعيل النسخة</h3>
         <div class="flex items-center justify-between bg-white border border-slate-200 rounded-xl p-2.5">
           <div>
-            <div class="text-xs text-slate-500 font-bold">معرّف الجهاز:</div>
+            <div class="text-base text-slate-500 font-bold">معرّف الجهاز:</div>
             <div id="settingsDeviceCode" class="num font-black text-base text-emerald-900 select-all">MP-000000</div>
           </div>
-          <button onclick="copyDeviceIdToClipboard()" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs">📋 نسخ</button>
+          <button onclick="copyDeviceIdToClipboard()" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-base">📋 نسخ</button>
         </div>
         <div class="flex items-center gap-2">
-          <input id="settingsActivationInput" type="text" placeholder="أدخل كود التفعيل (ACT-...)" class="soft-input num flex-1 text-sm" />
-          <button onclick="submitSettingsActivationCode()" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white font-black text-sm">تفعيل</button>
+          <input id="settingsActivationInput" type="text" placeholder="أدخل كود التفعيل (ACT-...)" class="soft-input num flex-1 text-base" />
+          <button onclick="submitSettingsActivationCode()" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white font-black text-base">تفعيل</button>
         </div>
-        <div id="settingsActivationMsg" class="hidden text-center text-xs font-extrabold rounded-xl p-2"></div>
-        <a href="https://wa.me/963986381509" target="_blank" class="block text-center text-sm font-extrabold text-emerald-800 hover:underline">
+        <div id="settingsActivationMsg" class="hidden text-center text-base font-extrabold rounded-xl p-2"></div>
+        <a href="https://wa.me/963986381509" target="_blank" class="block text-center text-base font-extrabold text-emerald-800 hover:underline">
           💬 تواصل واتساب للحصول على كود التفعيل: +963 986 381 509
         </a>
       </div>
@@ -452,31 +493,31 @@
   <!-- ==================== BOTTOM NAVIGATION ==================== -->
   <nav class="no-print fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-lg">
     <div class="max-w-5xl mx-auto grid grid-cols-5 gap-1 p-1.5 text-center">
-      <button onclick="switchTab('pos')" id="nav-pos" class="nav-btn active rounded-xl py-2 text-xs flex flex-col items-center">
+      <button onclick="switchTab('pos')" id="nav-pos" class="nav-btn active rounded-xl py-2 text-base flex flex-col items-center">
         <span class="text-lg">🛒</span><span>نقطة البيع</span>
       </button>
-      <button onclick="switchTab('items')" id="nav-items" class="nav-btn rounded-xl py-2 text-xs flex flex-col items-center text-slate-600">
+      <button onclick="switchTab('items')" id="nav-items" class="nav-btn rounded-xl py-2 text-base flex flex-col items-center text-slate-600">
         <span class="text-lg">📦</span><span>الأصناف</span>
       </button>
-      <button onclick="switchTab('finance')" id="nav-finance" class="nav-btn rounded-xl py-2 text-xs flex flex-col items-center text-slate-600">
+      <button onclick="switchTab('finance')" id="nav-finance" class="nav-btn rounded-xl py-2 text-base flex flex-col items-center text-slate-600">
         <span class="text-lg">💳</span><span>الذمم والمصاريف</span>
       </button>
-      <button onclick="switchTab('reports')" id="nav-reports" class="nav-btn rounded-xl py-2 text-xs flex flex-col items-center text-slate-600">
+      <button onclick="switchTab('reports')" id="nav-reports" class="nav-btn rounded-xl py-2 text-base flex flex-col items-center text-slate-600">
         <span class="text-lg">📊</span><span>الأرباح والجرد</span>
       </button>
-      <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn rounded-xl py-2 text-xs flex flex-col items-center text-slate-600">
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn rounded-xl py-2 text-base flex flex-col items-center text-slate-600">
         <span class="text-lg">⚙️</span><span>الإعدادات</span>
       </button>
     </div>
   </nav>
 
   <!-- ==================== MODAL: LIVE LASER BARCODE SCANNER ==================== -->
-  <div id="laserScannerModal" class="modal-backdrop hidden">
+  <div id="laserScannerModal" class="modal-backdrop hidden" style="z-index:95;">
     <div class="bg-slate-950 text-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-emerald-700">
       <div class="px-4 py-3 bg-emerald-950 flex items-center justify-between">
         <div>
           <h3 class="font-black text-base">🔦 قارئ الباركود الليزري المباشر</h3>
-          <div id="laserEngineBadge" class="text-[11px] text-emerald-300 font-bold">جاري تهيئة البث المباشر...</div>
+          <div id="laserEngineBadge" class="text-xs text-emerald-300 font-bold">جاري تهيئة البث المباشر...</div>
         </div>
         <button onclick="closeLaserScanner()" class="w-9 h-9 rounded-full bg-slate-800 text-white font-bold">✕</button>
       </div>
@@ -489,20 +530,20 @@
             <div class="laser-line"></div>
           </div>
         </div>
-        <div id="laserLastReadBanner" class="hidden absolute bottom-3 inset-x-4 bg-emerald-600/95 text-white text-center py-2 px-3 rounded-xl font-black text-sm shadow-lg"></div>
+        <div id="laserLastReadBanner" class="hidden absolute bottom-3 inset-x-4 bg-emerald-600/95 text-white text-center py-2 px-3 rounded-xl font-black text-base shadow-lg"></div>
       </div>
 
       <div class="p-3 space-y-2.5 bg-slate-900">
         <div class="flex items-center justify-between gap-2">
-          <button onclick="toggleLaserTorch()" id="laserTorchBtn" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-sm">
+          <button onclick="toggleLaserTorch()" id="laserTorchBtn" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-base">
             💡 تشغيل الفلاش
           </button>
-          <label class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 flex items-center justify-center gap-2 text-sm font-bold cursor-pointer">
+          <label class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 flex items-center justify-center gap-2 text-base font-bold cursor-pointer">
             <input id="laserContinuousToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-500" />
             <span>مسح مستمر</span>
           </label>
         </div>
-        <div class="text-xs text-slate-400 text-center">
+        <div class="text-base text-slate-400 text-center">
           وجّه الإطار الأحمر على الباركود — يقرأ تلقائياً بدون التقاط صورة.
         </div>
       </div>
@@ -519,15 +560,15 @@
       <input type="hidden" id="editItemId" />
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div class="sm:col-span-2">
-          <label class="text-xs font-bold text-slate-600">اسم المادة *</label>
+          <label class="text-base font-bold text-slate-600">اسم المادة *</label>
           <input id="itemNameInput" type="text" class="soft-input w-full mt-1" placeholder="مثال: حليب نيدو 400 غ" />
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">التصنيف</label>
+          <label class="text-base font-bold text-slate-600">التصنيف</label>
           <select id="itemCategoryInput" class="soft-input w-full mt-1"></select>
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">الوحدة</label>
+          <label class="text-base font-bold text-slate-600">الوحدة</label>
           <select id="itemUnitInput" class="soft-input w-full mt-1">
             <option value="قطعة">قطعة</option>
             <option value="علبة">علبة</option>
@@ -538,31 +579,31 @@
           </select>
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">سعر الشراء (التكلفة)</label>
+          <label class="text-base font-bold text-slate-600">سعر الشراء (التكلفة)</label>
           <div class="flex gap-1 mt-1">
             <input id="itemCostInput" type="number" step="any" class="soft-input num w-full" placeholder="0" />
-            <select id="itemCostCurrency" class="soft-input text-sm">
+            <select id="itemCostCurrency" class="soft-input text-base">
               <option value="USD">$</option>
               <option value="SYP">ل.س</option>
             </select>
           </div>
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">سعر المبيع للمستهلك</label>
+          <label class="text-base font-bold text-slate-600">سعر المبيع للمستهلك</label>
           <div class="flex gap-1 mt-1">
             <input id="itemSellInput" type="number" step="any" class="soft-input num w-full" placeholder="0" />
-            <select id="itemSellCurrency" class="soft-input text-sm">
+            <select id="itemSellCurrency" class="soft-input text-base">
               <option value="SYP">ل.س</option>
               <option value="USD">$</option>
             </select>
           </div>
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">الرصيد الحالي بالمستودع</label>
+          <label class="text-base font-bold text-slate-600">الرصيد الحالي بالمستودع</label>
           <input id="itemStockInput" type="number" step="any" class="soft-input num w-full mt-1" placeholder="0" />
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">حد التنبيه للنواقص</label>
+          <label class="text-base font-bold text-slate-600">حد التنبيه للنواقص</label>
           <input id="itemMinStockInput" type="number" step="any" class="soft-input num w-full mt-1" value="5" />
         </div>
       </div>
@@ -570,14 +611,14 @@
       <!-- Up to 15 Barcodes Section -->
       <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 space-y-2">
         <div class="flex items-center justify-between">
-          <span class="font-black text-sm text-emerald-950">🏷️ باركودات المادة (<span id="itemBarcodeCount">0</span> / 15)</span>
-          <button type="button" onclick="openLaserScanner('item_modal')" class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold text-xs">🔦 مسح باركود</button>
+          <span class="font-black text-base text-emerald-950">🏷️ باركودات المادة (<span id="itemBarcodeCount">0</span> / 15)</span>
+          <button type="button" onclick="openLaserScanner('item_modal')" class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold text-base">🔦 مسح باركود</button>
         </div>
         <div class="flex gap-1.5">
           <input id="itemBarcodeAddInput" type="text" placeholder="امسح أو اكتب الباركود واضغط Enter"
             onkeydown="if(event.key==='Enter'){event.preventDefault();addBarcodeToModal();}"
-            class="soft-input num flex-1 text-sm py-2" />
-          <button type="button" onclick="addBarcodeToModal()" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-sm">إضافة</button>
+            class="soft-input num flex-1 text-base py-2" />
+          <button type="button" onclick="addBarcodeToModal()" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">إضافة</button>
         </div>
         <div id="itemBarcodesPills" class="flex flex-wrap gap-1.5"></div>
       </div>
@@ -594,8 +635,8 @@
         <button onclick="closeSmartImportModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
       </div>
       <div class="flex items-center justify-between flex-wrap gap-2 bg-indigo-50 border border-indigo-200 rounded-2xl p-3">
-        <div class="text-sm text-indigo-950 font-semibold">يدعم ملفات <b>.xlsx / .xls / .csv</b> من أي برنامج ماركت مع ربط الأعمدة تلقائياً.</div>
-        <button onclick="downloadSampleExcelTemplate()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">⬇️ تنزيل قالب جاهز</button>
+        <div class="text-base text-indigo-950 font-semibold">يدعم ملفات <b>.xlsx / .xls / .csv</b> من أي برنامج ماركت مع ربط الأعمدة تلقائياً.</div>
+        <button onclick="downloadSampleExcelTemplate()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold text-base">⬇️ تنزيل قالب جاهز</button>
       </div>
 
       <label class="block border-2 border-dashed border-indigo-300 rounded-2xl p-5 text-center cursor-pointer hover:bg-indigo-50/50">
@@ -606,13 +647,13 @@
       <div id="smartImportMappingArea" class="hidden space-y-3">
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="smartImportColumnSelectors"></div>
         <div class="flex items-center gap-2">
-          <label class="text-xs font-bold text-slate-600">عند تكرار اسم المادة:</label>
-          <select id="smartImportDupMode" class="soft-input text-xs py-1.5">
+          <label class="text-base font-bold text-slate-600">عند تكرار اسم المادة:</label>
+          <select id="smartImportDupMode" class="soft-input text-base py-1.5">
             <option value="merge">تحديث السعر والكمية ودمج الباركودات</option>
             <option value="skip">تخطي المادة الموجودة</option>
           </select>
         </div>
-        <div id="smartImportPreviewTable" class="overflow-x-auto border border-slate-200 rounded-xl max-h-52 text-xs"></div>
+        <div id="smartImportPreviewTable" class="overflow-x-auto border border-slate-200 rounded-xl max-h-52 text-base"></div>
         <button onclick="executeSmartImport()" class="w-full py-3 rounded-xl bg-emerald-700 text-white font-black text-base">✅ تنفيذ الاستيراد الآن</button>
       </div>
     </div>
@@ -628,30 +669,30 @@
 
       <div class="grid grid-cols-2 gap-2 text-center">
         <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
-          <div class="text-xs font-bold text-emerald-700">الدفتري ($)</div>
+          <div class="text-base font-bold text-emerald-700">الدفتري ($)</div>
           <div id="drwExpectedUsd" class="num text-lg font-black text-emerald-950">$0.00</div>
         </div>
         <div class="bg-teal-50 border border-teal-200 rounded-2xl p-3">
-          <div class="text-xs font-bold text-teal-700">الدفتري (ل.س)</div>
+          <div class="text-base font-bold text-teal-700">الدفتري (ل.س)</div>
           <div id="drwExpectedSyp" class="num text-lg font-black text-teal-950">0</div>
         </div>
       </div>
 
       <div class="space-y-2">
         <div>
-          <label class="text-xs font-bold text-slate-600">الجرد الفعلي بالدرج — دولار ($)</label>
+          <label class="text-base font-bold text-slate-600">الجرد الفعلي بالدرج — دولار ($)</label>
           <input id="drwActualUsd" type="number" step="any" oninput="calcDrawerDiff()" class="soft-input num w-full mt-1" placeholder="0.00" />
         </div>
         <div>
-          <label class="text-xs font-bold text-slate-600">الجرد الفعلي بالدرج — ليرة سورية (ل.س)</label>
+          <label class="text-base font-bold text-slate-600">الجرد الفعلي بالدرج — ليرة سورية (ل.س)</label>
           <input id="drwActualSyp" type="number" step="any" oninput="calcDrawerDiff()" class="soft-input num w-full mt-1" placeholder="0" />
         </div>
       </div>
 
-      <div id="drwDiffResult" class="rounded-2xl p-3 bg-slate-50 border border-slate-200 text-sm font-bold space-y-1"></div>
+      <div id="drwDiffResult" class="rounded-2xl p-3 bg-slate-50 border border-slate-200 text-base font-bold space-y-1"></div>
 
       <button onclick="saveDrawerAudit()" class="w-full py-3 rounded-xl bg-emerald-700 text-white font-black">✅ تسجيل مطابقة الدرج</button>
-      <div id="drwHistoryList" class="space-y-1.5 text-xs"></div>
+      <div id="drwHistoryList" class="space-y-1.5 text-base"></div>
     </div>
   </div>
 
@@ -665,21 +706,23 @@
     <div class="bg-white rounded-3xl w-full max-w-md p-5 space-y-3 text-center shadow-2xl border-2 border-amber-400">
       <div class="text-4xl">🔐</div>
       <h3 class="font-black text-xl text-slate-900">انتهت الفترة التجريبية (14 يوماً)</h3>
-      <p class="text-sm text-slate-600 font-semibold">يرجى إدخال كود التفعيل لمتابعة استخدام المحاسب برو — ماركت (بياناتك محفوظة بأمان).</p>
+      <p class="text-base text-slate-600 font-semibold">يرجى إدخال كود التفعيل لمتابعة استخدام المحاسب برو — ماركت (بياناتك محفوظة بأمان).</p>
       <div class="bg-slate-100 rounded-xl p-2.5 flex items-center justify-between">
         <span id="deviceHardwareCode" class="num font-black text-emerald-900 select-all">MP-000000</span>
-        <button onclick="copyDeviceIdToClipboard()" class="px-3 py-1 rounded-lg bg-emerald-700 text-white text-xs font-bold">نسخ</button>
+        <button onclick="copyDeviceIdToClipboard()" class="px-3 py-1 rounded-lg bg-emerald-700 text-white text-base font-bold">نسخ</button>
       </div>
       <input id="lockActivationInput" type="text" placeholder="أدخل كود التفعيل (ACT-...)" class="soft-input num w-full text-center" />
       <button onclick="submitLockActivationCode()" class="w-full py-3 rounded-xl bg-emerald-700 text-white font-black">تفعيل الآن</button>
-      <a href="https://wa.me/963986381509" target="_blank" class="block text-sm font-extrabold text-emerald-800 hover:underline">
+      <a href="https://wa.me/963986381509" target="_blank" class="block text-base font-extrabold text-emerald-800 hover:underline">
         💬 تواصل واتساب للتفعيل: +963 986 381 509
       </a>
     </div>
   </div>
 
+  <div id="thermalPrintArea" class="hidden" dir="rtl"></div>
+
   <!-- Toast -->
-  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-extrabold shadow-xl hidden"></div>
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-base font-extrabold shadow-xl hidden"></div>
 
   <script src="./app.js"></script>
 </body>
