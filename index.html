@@ -127,7 +127,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 id="headerShopName" class="font-black text-lg sm:text-xl truncate">المحاسب برو — ماركت</h1>
-            <span class="text-base bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v2</span>
+            <span class="text-base bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v3</span>
           </div>
           <div class="text-base text-emerald-200 flex items-center gap-2 flex-wrap">
             <span>الصرف: <b id="hdrRate" class="num text-amber-300">15,000</b> ل.س/$</span>
@@ -154,14 +154,10 @@
   <!-- ==================== MAIN CONTAINER ==================== -->
   <main class="max-w-5xl mx-auto px-3 pt-3 space-y-3">
 
-    <!-- Quick Cashbox & Summary Strip (Collapsible so POS stays clean) -->
-    <div class="no-print flex items-center justify-between gap-2">
-      <button onclick="document.getElementById('dashSummaryStrip').classList.toggle('hidden')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-emerald-900 shadow-sm">
-        📊 ملخص الصندوق واليوم ▾
-      </button>
-      <button onclick="toggleCashierFocusMode()" id="btnCashierFocus" class="px-3 py-1.5 rounded-xl bg-emerald-800 text-white text-sm font-extrabold shadow-sm">
-        🖥️ شاشة الكاشير الكاملة (وضع البيع)
-      </button>
+    <!-- Floating exit bar when in Full-Screen Cashier Mode -->
+    <div id="cashierExitBar" class="no-print hidden flex items-center justify-between bg-emerald-950 text-white px-3 py-2 rounded-2xl shadow">
+      <span class="font-black text-base">🛒 شاشة الكاشير — وضع البيع المباشر</span>
+      <button onclick="toggleCashierFocusMode()" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-sm">↩️ إظهار القوائم</button>
     </div>
     <section id="dashSummaryStrip" class="no-print hidden grid grid-cols-2 sm:grid-cols-4 gap-2">
       <div class="soft-card p-3 bg-gradient-to-br from-emerald-900 to-emerald-800 text-white border-0">
@@ -197,13 +193,11 @@
         <div class="grid grid-cols-3 gap-2">
           <select id="posDocType" onchange="updateActiveCartMeta()" class="soft-input text-base">
             <option value="sale">🛒 مبيع</option>
-            <option value="purchase">📦 شراء</option>
             <option value="sale_return">↩️ مرتجع مبيع</option>
-            <option value="purchase_return">↪️ مرتجع شراء</option>
           </select>
           <select id="posPayMode" onchange="updateActiveCartMeta()" class="soft-input text-base">
             <option value="cash">💵 نقدي</option>
-            <option value="credit">📒 آجل (ذمم)</option>
+            <option value="credit">📒 دين (ذمم)</option>
           </select>
           <select id="posCurrency" onchange="updateActiveCartMeta()" class="soft-input text-base">
             <option value="SYP">ل.س (SYP)</option>
@@ -211,14 +205,13 @@
           </select>
         </div>
 
-        <!-- Party selector + AI Invoice Scan button -->
-        <div class="flex items-center gap-2">
+        <!-- Party selector (for Cash or Credit/Debt) + Quick Add Customer + Fullscreen -->
+        <div id="posPartyRow" class="flex items-center gap-2">
           <select id="posPartyId" onchange="updateActiveCartMeta()" class="soft-input flex-1 text-base">
             <option value="">زبون نقدي / عام</option>
           </select>
-          <button onclick="openAiInvoiceModal()" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shrink-0">
-            🤖 تفريغ فاتورة AI
-          </button>
+          <button onclick="openPartyModal()" title="إضافة زبون سريع" class="px-3 py-2.5 rounded-xl bg-emerald-100 text-emerald-900 font-black text-base shrink-0">+ زبون</button>
+          <button onclick="toggleCashierFocusMode()" id="btnCashierFocus" title="تكبير شاشة الكاشير" class="px-3 py-2.5 rounded-xl bg-slate-900 text-white font-black text-base shrink-0">🖥️</button>
         </div>
       </div>
 
@@ -312,6 +305,8 @@
           <h2 class="font-black text-lg text-slate-800">📦 الأصناف والباركود والمستودع</h2>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button onclick="openItemModal()" class="px-3 py-2 rounded-xl bg-emerald-700 text-white font-bold text-base">+ مادة جديدة</button>
+            <button onclick="openPurchaseInvoiceModal()" class="px-3 py-2 rounded-xl bg-teal-800 text-white font-bold text-base">📦 فاتورة شراء</button>
+            <button onclick="openAiInvoiceModal()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-base">🤖 تفريغ AI</button>
             <button onclick="openSmartImportModal()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-base">📥 استيراد Excel ذكي</button>
             <button onclick="openOpeningStockModal()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-base">📋 بضاعة أول المدة</button>
             <button onclick="openStocktakeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold text-base">🔍 جرد مستودع</button>
@@ -494,7 +489,7 @@
   <nav class="no-print fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-lg">
     <div class="max-w-5xl mx-auto grid grid-cols-5 gap-1 p-1.5 text-center">
       <button onclick="switchTab('pos')" id="nav-pos" class="nav-btn active rounded-xl py-2 text-base flex flex-col items-center">
-        <span class="text-lg">🛒</span><span>نقطة البيع</span>
+        <span class="text-lg">🛒</span><span>الكاشير</span>
       </button>
       <button onclick="switchTab('items')" id="nav-items" class="nav-btn rounded-xl py-2 text-base flex flex-col items-center text-slate-600">
         <span class="text-lg">📦</span><span>الأصناف</span>
