@@ -1,0 +1,28 @@
+{
+  "name": "المحاسب برو — ماركت",
+  "short_name": "محاسب ماركت",
+  "description": "نظام محاسبة وإدارة سوبر ماركت ونقاط بيع بالعملتين مع قارئ باركود ليزري وجرد ذكي",
+  "id": "/?app=almohaseb-pro-market",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#064e3b",
+  "background_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "./icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
