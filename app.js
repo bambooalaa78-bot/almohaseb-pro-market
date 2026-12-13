@@ -570,7 +570,8 @@ function closeCustomerCart(id, e) {
 }
 
 function syncPosPartyControls(cart) {
-  const partySel = document.getElementById('posPartyId');
+  const partyIdEl = document.getElementById('posPartyId');
+  const nameInp = document.getElementById('posPartyNameInput');
   const badge = document.getElementById('posPartyBadge');
   const addBtn = document.getElementById('posAddPartyBtn');
   const paySel = document.getElementById('posPayMode');
@@ -584,27 +585,104 @@ function syncPosPartyControls(cart) {
   }
   if (badge) badge.classList.toggle('hidden', !isCredit);
 
-  if (partySel) {
-    const sorted = [...state.parties].sort((a, b) => (a.role === 'customer' ? -1 : 1) - (b.role === 'customer' ? -1 : 1));
-    const firstLabel = isCredit
-      ? (sorted.length ? '⚠️ اختر الزبون للبيع الآجل...' : '⚠️ لا يوجد زبائن — اضغط (+ زبون جديد)')
-      : 'زبون نقدي / عام';
-    partySel.innerHTML = `<option value="">${firstLabel}</option>` +
-      sorted.map(p => `<option value="${p.id}">${esc(p.name)} (${p.role === 'supplier' ? 'مورد' : 'زبون'})</option>`).join('');
-    partySel.value = cart.partyId || '';
-    partySel.classList.toggle('border-amber-400', isCredit);
-    partySel.classList.toggle('bg-amber-50', isCredit);
-    partySel.classList.toggle('border-emerald-600', !isCredit);
-    partySel.classList.toggle('bg-white', !isCredit);
+  if (partyIdEl) partyIdEl.value = cart.partyId || '';
+  if (nameInp) {
+    const matched = cart.partyId ? state.parties.find(p => p.id === cart.partyId) : null;
+    if (matched) {
+      nameInp.value = matched.name;
+    } else if (document.activeElement !== nameInp) {
+      nameInp.value = cart.partyNameText || '';
+    }
+    nameInp.placeholder = isCredit
+      ? 'اكتب اسم الزبون للبيع الآجل (أو اختره)...'
+      : 'زبون نقدي / عام (أو اكتب اسم الزبون...)';
+    nameInp.classList.toggle('border-amber-400', isCredit);
+    nameInp.classList.toggle('bg-amber-50', isCredit);
+    nameInp.classList.toggle('border-emerald-600', !isCredit);
+    nameInp.classList.toggle('bg-white', !isCredit);
   }
 
   if (addBtn) {
-    addBtn.classList.toggle('bg-amber-400', isCredit && !cart.partyId);
-    addBtn.classList.toggle('text-slate-950', isCredit && !cart.partyId);
-    addBtn.classList.toggle('bg-emerald-700', !(isCredit && !cart.partyId));
-    addBtn.classList.toggle('text-white', !(isCredit && !cart.partyId));
+    const needsParty = isCredit && !cart.partyId && !(cart.partyNameText || '').trim();
+    addBtn.classList.toggle('bg-amber-400', needsParty);
+    addBtn.classList.toggle('text-slate-950', needsParty);
+    addBtn.classList.toggle('bg-emerald-700', !needsParty);
+    addBtn.classList.toggle('text-white', !needsParty);
   }
 }
+
+function onPosPartyTextInput() {
+  const cart = getActiveCart();
+  const val = (document.getElementById('posPartyNameInput')?.value || '');
+  cart.partyNameText = val;
+  const exact = state.parties.find(p => p.name.trim().toLowerCase() === val.trim().toLowerCase());
+  cart.partyId = exact ? exact.id : '';
+  const hid = document.getElementById('posPartyId');
+  if (hid) hid.value = cart.partyId;
+  renderPosPartySuggestions();
+}
+
+function renderPosPartySuggestions() {
+  const box = document.getElementById('posPartySuggest');
+  const inp = document.getElementById('posPartyNameInput');
+  if (!box || !inp) return;
+  const q = inp.value.trim().toLowerCase();
+  const sorted = [...state.parties].sort((a, b) => (a.role === 'customer' ? -1 : 1) - (b.role === 'customer' ? -1 : 1));
+  const matches = sorted.filter(p => !q || p.name.toLowerCase().includes(q) || (p.phone || '').includes(q)).slice(0, 10);
+  const exactExists = q && state.parties.some(p => p.name.trim().toLowerCase() === q);
+
+  if (!matches.length && !q) { box.classList.add('hidden'); return; }
+  let html = matches.map(p => `
+    <button type="button" onclick="selectPosParty('${p.id}')" class="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-emerald-50 text-right">
+      <div>
+        <div class="font-black text-base text-slate-900">${esc(p.name)} <span class="text-xs text-slate-500">(${p.role === 'supplier' ? 'مورد' : 'زبون'})</span></div>
+        <div class="text-xs text-slate-500 num">${esc(p.phone || '')}</div>
+      </div>
+      <div class="num text-xs font-black ${num(p.balanceUsd) > 0 || num(p.balanceSyp) > 0 ? 'text-emerald-700' : 'text-slate-500'}">
+        ${fmtMoney(p.balanceUsd, 'USD')} | ${fmtMoney(p.balanceSyp, 'SYP')}
+      </div>
+    </button>
+  `).join('');
+
+  if (q && !exactExists) {
+    html += `
+      <button type="button" onclick="quickAddCustomerFromPos()" class="w-full px-3.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-950 font-black text-base text-right">
+        ➕ إضافة زبون جديد: "${esc(inp.value.trim())}"
+      </button>`;
+  }
+  box.innerHTML = html;
+  box.classList.remove('hidden');
+}
+
+function selectPosParty(partyId) {
+  const cart = getActiveCart();
+  const p = state.parties.find(x => x.id === partyId);
+  cart.partyId = p ? p.id : '';
+  cart.partyNameText = p ? p.name : '';
+  document.getElementById('posPartySuggest')?.classList.add('hidden');
+  syncPosPartyControls(cart);
+}
+
+function quickAddCustomerFromPos() {
+  const name = (document.getElementById('posPartyNameInput')?.value || '').trim();
+  if (!name) return;
+  const newParty = { id: uid('pty'), name, phone: '', role: 'customer', balanceUsd: 0, balanceSyp: 0 };
+  state.parties.unshift(newParty);
+  const cart = getActiveCart();
+  cart.partyId = newParty.id;
+  cart.partyNameText = newParty.name;
+  saveState();
+  document.getElementById('posPartySuggest')?.classList.add('hidden');
+  syncPosPartyControls(cart);
+  toast('✅ تم إضافة الزبون (' + name + ') وربطه بالفاتورة');
+}
+
+document.addEventListener('click', (e) => {
+  const row = document.getElementById('posPartyRow');
+  if (row && !row.contains(e.target)) {
+    document.getElementById('posPartySuggest')?.classList.add('hidden');
+  }
+});
 
 function renderPosAll() {
   const cart = getActiveCart();
@@ -637,7 +715,7 @@ function updateActiveCartMeta() {
   cart.docType = document.getElementById('posDocType').value;
   cart.payMode = document.getElementById('posPayMode').value;
   cart.currency = document.getElementById('posCurrency').value;
-  cart.partyId = document.getElementById('posPartyId').value;
+  cart.partyId = document.getElementById('posPartyId')?.value || cart.partyId || '';
   syncPosPartyControls(cart);
   if (prevCur !== cart.currency) {
     cart.lines.forEach(l => {
@@ -744,31 +822,41 @@ function renderPosLines() {
         <div class="text-base text-slate-400 font-bold mt-1">امسح الباركود بالليزر أو اكتب اسم المادة بالأعلى</div>
       </div>`;
   } else {
-    container.innerHTML = cart.lines.map((l, idx) => `
+    container.innerHTML = cart.lines.map((l, idx) => {
+      const it = state.items.find(x => x.id === l.itemId);
+      const unitLabel = it?.unit || 'قطعة';
+      const lineTotal = cart.currency === 'USD' ? round2(l.qty * l.unitPrice) : roundSyp(l.qty * l.unitPrice);
+      return `
       <div class="p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-slate-200 shadow-sm space-y-3">
         <div class="flex items-start justify-between gap-2">
-          <div class="font-black text-xl text-slate-950 leading-snug flex-1">${esc(l.name)}</div>
+          <div class="font-black text-xl text-slate-950 leading-snug flex-1">
+            ${esc(l.name)} <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-bold">${esc(unitLabel)}</span>
+          </div>
           <button onclick="removeCartLine(${idx})" title="حذف البند"
             class="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-black text-lg flex items-center justify-center shrink-0 active:scale-95">🗑️</button>
         </div>
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-1.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+          <div class="flex items-center justify-between sm:justify-start gap-1.5">
             <span class="text-sm text-slate-500 font-bold">السعر:</span>
             <input type="number" step="any" value="${l.unitPrice}" onchange="updateCartLine(${idx},'unitPrice',this.value)"
               class="soft-input num w-28 py-2 px-2.5 text-lg font-black" />
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center justify-center gap-1.5">
             <button onclick="stepCartQty(${idx}, -1)" class="w-11 h-11 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-black text-2xl active:scale-95">−</button>
-            <input type="number" step="any" value="${l.qty}" onchange="updateCartLine(${idx},'qty',this.value)"
-              class="soft-input num w-16 py-2 px-1 text-center text-lg font-black" />
+            <input type="number" step="0.001" value="${l.qty}" onchange="updateCartLine(${idx},'qty',this.value)"
+              title="الكمية أو الوزن (${esc(unitLabel)})"
+              class="soft-input num w-20 py-2 px-1 text-center text-lg font-black" />
             <button onclick="stepCartQty(${idx}, 1)" class="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-2xl active:scale-95">+</button>
           </div>
-          <div class="num font-black text-xl text-emerald-700 min-w-[90px] text-left">
-            ${fmtMoney(l.qty * l.unitPrice, cart.currency)}
+          <div class="flex items-center justify-between sm:justify-end gap-1.5">
+            <span class="text-sm text-emerald-800 font-black">المبلغ:</span>
+            <input type="number" step="any" value="${lineTotal}" onchange="updateCartLineTotal(${idx}, this.value)"
+              title="اكتب المبلغ لحساب الوزن/الكمية تلقائياً"
+              class="soft-input num w-32 py-2 px-2.5 text-lg font-black text-emerald-700 border-emerald-400 bg-emerald-50/50" />
           </div>
         </div>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
   }
   recalcPosTotals();
 }
@@ -777,15 +865,30 @@ function stepCartQty(idx, delta) {
   const cart = getActiveCart();
   const l = cart.lines[idx];
   if (!l) return;
-  l.qty = round2(l.qty + delta);
+  l.qty = round3(l.qty + delta);
   if (l.qty <= 0) cart.lines.splice(idx, 1);
   renderPosLines();
 }
 function updateCartLine(idx, field, val) {
   const cart = getActiveCart();
   if (!cart.lines[idx]) return;
-  cart.lines[idx][field] = Math.max(0, num(val));
+  cart.lines[idx][field] = field === 'qty' ? Math.max(0, round3(num(val))) : Math.max(0, num(val));
   if (field === 'qty' && cart.lines[idx].qty <= 0) cart.lines.splice(idx, 1);
+  renderPosLines();
+}
+function updateCartLineTotal(idx, targetTotal) {
+  const cart = getActiveCart();
+  const l = cart.lines[idx];
+  if (!l) return;
+  const tot = Math.max(0, num(targetTotal));
+  if (tot <= 0) {
+    cart.lines.splice(idx, 1);
+  } else if (num(l.unitPrice) > 0) {
+    l.qty = round3(tot / num(l.unitPrice));
+  } else {
+    l.unitPrice = tot;
+    l.qty = 1;
+  }
   renderPosLines();
 }
 function removeCartLine(idx) {
@@ -797,6 +900,8 @@ function clearActiveCart() {
   cart.lines = [];
   cart.discountValue = 0;
   cart.note = '';
+  cart.partyId = '';
+  cart.partyNameText = '';
   document.getElementById('posDiscountValue').value = '';
   const _pn2 = document.getElementById('posNote'); if (_pn2) _pn2.value = '';
   renderPosLines();
@@ -843,10 +948,18 @@ function recalcPosTotals() {
 function savePosInvoice(andShare = false) {
   const cart = getActiveCart();
   if (!cart.lines.length) return toast('أضف مادة واحدة على الأقل', true);
+  const typedPartyName = (document.getElementById('posPartyNameInput')?.value || cart.partyNameText || '').trim();
+  if (!cart.partyId && typedPartyName) {
+    let found = state.parties.find(p => p.name.trim().toLowerCase() === typedPartyName.toLowerCase());
+    if (!found) {
+      found = { id: uid('pty'), name: typedPartyName, phone: '', role: 'customer', balanceUsd: 0, balanceSyp: 0 };
+      state.parties.unshift(found);
+    }
+    cart.partyId = found.id;
+  }
   if (cart.payMode === 'credit' && !cart.partyId) {
-    toast('⚠️ البيع آجل: اختر الزبون أو أضف زبوناً جديداً أولاً', true);
-    if (!state.parties.length) openPartyModal();
-    else document.getElementById('posPartyId')?.focus();
+    toast('⚠️ البيع آجل: اكتب اسم الزبون في الحقل أعلى الفاتورة', true);
+    document.getElementById('posPartyNameInput')?.focus();
     return;
   }
 
@@ -1295,7 +1408,7 @@ function executeSmartImport() {
 // ==================== FINANCE: PARTIES, RECEIPTS, EXPENSES, OPENING ENTRIES ====================
 function setFinanceSubTab(sub) {
   financeSubTab = sub;
-  ['parties', 'expenses', 'receipts'].forEach(s => {
+  ['parties', 'purchases', 'expenses', 'receipts'].forEach(s => {
     document.getElementById(`finTab${s[0].toUpperCase() + s.slice(1)}`)?.classList.toggle('active', s === sub);
   });
   renderFinanceTab();
@@ -1334,6 +1447,28 @@ function renderFinanceTab() {
         <div class="flex items-center gap-2">
           <span class="num font-black text-rose-700">${fmtMoney(ex.amount, ex.currency)}</span>
           <button onclick="deleteExpense('${ex.id}')" class="text-sm text-rose-600 font-bold">حذف</button>
+        </div>
+      </div>
+    `).join('');
+  } else if (financeSubTab === 'purchases') {
+    const purList = state.invoices.filter(i => i.docType === 'purchase' || i.docType === 'purchase_return');
+    if (!purList.length) {
+      el.innerHTML = `
+        <div class="text-center py-8 space-y-2">
+          <div class="text-slate-400 font-bold">لا توجد فواتير شراء مسجلة بعد</div>
+          <button onclick="openPurchaseInvoiceModal()" class="px-4 py-2 rounded-xl bg-teal-800 text-white font-black text-base">+ إنشاء أول فاتورة شراء</button>
+        </div>`;
+      return;
+    }
+    el.innerHTML = purList.map(inv => `
+      <div class="p-3 rounded-2xl bg-teal-50/50 border border-teal-200 flex items-center justify-between gap-2 text-sm">
+        <div>
+          <div class="font-black text-teal-950">${inv.docType === 'purchase' ? '📦 فاتورة شراء' : '↩️ مرتجع شراء'} — ${esc(inv.partyName || 'مورد نقدي')}</div>
+          <div class="text-slate-500 num">${inv.date} • ${inv.payMode === 'cash' ? '💵 نقدي' : '📒 آجل (ذمم)'} • ${inv.lines.length} أصناف</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="num font-black text-teal-800">${fmtMoney(inv.finalTotal, inv.currency)}</span>
+          <button onclick='openInvoiceShareModal(${JSON.stringify(inv).replace(/'/g, "&#39;")})' class="px-2.5 py-1 rounded-lg bg-white border font-bold">عرض</button>
         </div>
       </div>
     `).join('');
@@ -2074,10 +2209,13 @@ function openPurchaseInvoiceModal() {
         <select id="purPayMode" class="soft-input text-sm"><option value="cash">نقدي</option><option value="credit">دين (ذمم)</option></select>
         <select id="purCur" class="soft-input text-sm"><option value="USD">دولار ($)</option><option value="SYP">ل.س</option></select>
       </div>
-      <select id="purPartyId" class="soft-input w-full text-sm">
-        <option value="">مورد نقدي / عام</option>
-        ${allParties.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}
-      </select>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <select id="purPartyId" class="soft-input w-full text-sm">
+          <option value="">مورد نقدي / عام</option>
+          ${allParties.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}
+        </select>
+        <input id="purNewSupplierName" type="text" placeholder="أو اكتب اسم مورد جديد..." class="soft-input w-full text-sm" />
+      </div>
       <div class="flex gap-2">
         <select id="purAddItemId" class="soft-input flex-1 text-sm">
           ${state.items.map(it => `<option value="${it.id}">${esc(it.name)}</option>`).join('')}
@@ -2130,8 +2268,17 @@ function savePurchaseModalInvoice() {
   const docType = document.getElementById('purDocType').value;
   const payMode = document.getElementById('purPayMode').value;
   const cur = document.getElementById('purCur').value;
-  const partyId = document.getElementById('purPartyId').value;
-  if (payMode === 'credit' && !partyId) return toast('اختر المورد للفاتورة الآجلة', true);
+  let partyId = document.getElementById('purPartyId').value;
+  const newSupName = (document.getElementById('purNewSupplierName')?.value || '').trim();
+  if (!partyId && newSupName) {
+    let found = state.parties.find(p => p.name.trim().toLowerCase() === newSupName.toLowerCase());
+    if (!found) {
+      found = { id: uid('pty'), name: newSupName, phone: '', role: 'supplier', balanceUsd: 0, balanceSyp: 0 };
+      state.parties.unshift(found);
+    }
+    partyId = found.id;
+  }
+  if (payMode === 'credit' && !partyId) return toast('اختر المورد أو اكتب اسمه للفاتورة الآجلة', true);
   const party = state.parties.find(p => p.id === partyId);
   const total = cur === 'USD' ? round2(_purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0)) : roundSyp(_purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0));
   const rate = num(state.settings.exchangeRate) || 15000;
@@ -2163,5 +2310,6 @@ function savePurchaseModalInvoice() {
   saveState();
   closeGenericModal();
   renderItemsList();
-  toast('✅ تم تسجيل فاتورة الشراء وتحديث المخزون والصندوق');
+  renderFinanceTab();
+  toast('✅ تم تسجيل فاتورة الشراء وتحديث المخزون والصندوق وحساب المورد');
 }
