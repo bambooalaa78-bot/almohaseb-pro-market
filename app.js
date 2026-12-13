@@ -1262,9 +1262,10 @@ function commitStocktake() {
     const actual = num(inp.value, 0);
     const it = state.items.find(x => x.id === id);
     if (it && actual !== it.stock) {
-      const delta = round2(actual - it.stock);
+      const delta = round3(actual - it.stock);
+      const valueDeltaUsd = round2(delta * toUsd(it.costPrice, it.costCurrency));
       it.stock = actual;
-      state.movements.unshift({ id: uid('mov'), date: todayISO(), itemId: it.id, itemName: it.name, kind: 'stocktake', qtyDelta: delta, afterStock: actual, note: 'تسوية جرد مستودع' });
+      state.movements.unshift({ id: uid('mov'), date: todayISO(), itemId: it.id, itemName: it.name, kind: 'stocktake', qtyDelta: delta, valueDeltaUsd, afterStock: actual, note: 'تسوية جرد مستودع' });
       changed++;
     }
   });
@@ -1746,12 +1747,18 @@ function calcDrawerDiff() {
 function saveDrawerAudit() {
   const actUsd = num(document.getElementById('drwActualUsd').value, 0);
   const actSyp = num(document.getElementById('drwActualSyp').value, 0);
+  const syncBox = document.getElementById('drwSyncCashbox')?.checked;
   state.drawerAudits.unshift({
     id: uid('drw'), date: new Date().toLocaleString('ar-SY'),
     expectedUsd: state.cashbox.USD, expectedSyp: state.cashbox.SYP,
     actualUsd: actUsd, actualSyp: actSyp,
-    diffUsd: round2(actUsd - state.cashbox.USD), diffSyp: roundSyp(actSyp - state.cashbox.SYP)
+    diffUsd: round2(actUsd - state.cashbox.USD), diffSyp: roundSyp(actSyp - state.cashbox.SYP),
+    synced: !!syncBox
   });
+  if (syncBox) {
+    state.cashbox.USD = round2(actUsd);
+    state.cashbox.SYP = roundSyp(actSyp);
+  }
   saveState();
   renderDrawerHistory();
   toast('✅ تم حفظ مطابقة الدرج');
@@ -1803,9 +1810,13 @@ function renderReports() {
     expensesUsd += toUsd(e.amount, e.currency, e.rate);
   });
 
+  let stocktakeVarUsd = 0;
+  state.movements.filter(m => m.kind === 'stocktake' && m.date >= fromDate && m.date <= toDate).forEach(m => {
+    stocktakeVarUsd += num(m.valueDeltaUsd);
+  });
   const netSalesUsd = grossSalesUsd - discountsUsd - returnsUsd;
   const grossProfitUsd = netSalesUsd - cogsUsd;
-  const netProfitUsd = grossProfitUsd - expensesUsd;
+  const netProfitUsd = grossProfitUsd - expensesUsd + stocktakeVarUsd;
   const rate = num(state.settings.exchangeRate) || 15000;
 
   document.getElementById('pnlReportBox').innerHTML = `
@@ -1821,6 +1832,7 @@ function renderReports() {
       <div class="flex justify-between text-slate-600"><span>(-) تكلفة البضاعة المباعة (COGS):</span><span class="num">${fmtMoney(cogsUsd, 'USD')}</span></div>
       <div class="flex justify-between border-t pt-1.5 text-emerald-800"><span>(=) مجمل الربح:</span><span class="num font-black">${fmtMoney(grossProfitUsd, 'USD')}</span></div>
       <div class="flex justify-between text-rose-700"><span>(-) المصاريف اليومية:</span><span class="num">${fmtMoney(expensesUsd, 'USD')}</span></div>
+      ${stocktakeVarUsd !== 0 ? `<div class="flex justify-between ${stocktakeVarUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'}"><span>(${stocktakeVarUsd >= 0 ? '+' : '-'}) فروقات جرد المستودع:</span><span class="num">${fmtMoney(Math.abs(stocktakeVarUsd), 'USD')}</span></div>` : ''}
       <div class="flex justify-between border-t-2 border-emerald-700 pt-2 text-base font-black ${netProfitUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'}">
         <span>(=) صافي الربح الحقيقي:</span>
         <span class="num">${fmtMoney(netProfitUsd, 'USD')} (${fmtMoney(netProfitUsd * rate, 'SYP')})</span>
@@ -1845,6 +1857,7 @@ function renderReports() {
       <div class="flex items-center gap-2">
         <span class="num font-black text-emerald-800">${fmtMoney(inv.finalTotal, inv.currency)}</span>
         <button onclick='openInvoiceShareModal(${JSON.stringify(inv).replace(/'/g, "&#39;")})' class="px-2 py-1 rounded-lg bg-slate-200 font-bold">مشاركة</button>
+        <button onclick="reverseInvoice('${inv.id}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold" title="إلغاء وعكس الأثر المحاسبي">عكس</button>
       </div>
     </div>
   `).join('');
@@ -2312,4 +2325,313 @@ function savePurchaseModalInvoice() {
   renderItemsList();
   renderFinanceTab();
   toast('✅ تم تسجيل فاتورة الشراء وتحديث المخزون والصندوق وحساب المورد');
+}
+
+
+// ==================== REVERSE / CANCEL INVOICE (FULL ACCOUNTING REVERSAL) ====================
+function reverseInvoice(invId) {
+  const idx = state.invoices.findIndex(i => i.id === invId);
+  if (idx < 0) return;
+  const inv = state.invoices[idx];
+  if (!confirm(`هل تريد إلغاء هذه الفاتورة وعكس أثرها من المخزون والصندوق والذمم؟`)) return;
+
+  inv.lines.forEach(l => {
+    const it = state.items.find(x => x.id === l.itemId);
+    if (!it) return;
+    const qty = num(l.qty);
+    const delta = (inv.docType === 'sale' || inv.docType === 'purchase_return') ? qty : -qty;
+    it.stock = round3(it.stock + delta);
+    state.movements.unshift({
+      id: uid('mov'), date: todayISO(), itemId: it.id, itemName: it.name,
+      kind: 'reversal', qtyDelta: delta, afterStock: it.stock,
+      note: `عكس فاتورة (${inv.partyName || 'نقدي'})`
+    });
+  });
+
+  if (inv.payMode === 'cash') {
+    const sign = (inv.docType === 'sale' || inv.docType === 'purchase_return') ? -1 : 1;
+    state.cashbox[inv.currency] = inv.currency === 'USD'
+      ? round2(state.cashbox.USD + sign * num(inv.finalTotal))
+      : roundSyp(state.cashbox.SYP + sign * num(inv.finalTotal));
+  } else if (inv.partyId) {
+    const party = state.parties.find(p => p.id === inv.partyId);
+    if (party) {
+      const sign = (inv.docType === 'sale' || inv.docType === 'purchase_return') ? -1 : 1;
+      if (inv.currency === 'USD') party.balanceUsd = round2(num(party.balanceUsd) + sign * num(inv.finalTotal));
+      else party.balanceSyp = roundSyp(num(party.balanceSyp) + sign * num(inv.finalTotal));
+    }
+  }
+
+  state.invoices.splice(idx, 1);
+  saveState();
+  renderReports();
+  renderFinanceTab();
+  renderItemsList();
+  toast('✅ تم إلغاء الفاتورة وعكس الأثر المحاسبي بالكامل');
+}
+
+// ==================== SMART VOICE SALE (NOISE REDUCTION + ITEM NAME FOCUS) ====================
+let _voiceCtx = null;
+let _voiceStream = null;
+let _voiceRecorder = null;
+let _voiceChunks = [];
+let _voiceRecognition = null;
+let _voiceTranscript = '';
+let _voiceAnimId = null;
+
+function normalizeArabicForVoice(s) {
+  return toEnDigits(String(s || ''))
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[^a-zA-Z0-9\u0600-\u06FF\s.]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function parseSpokenQtyOrPrice(phrase) {
+  let text = normalizeArabicForVoice(phrase);
+  const wordNums = {
+    'واحد': 1, 'واحدة': 1, 'حبه': 1, 'قطعه': 1, 'علبه': 1, 'كيس': 1,
+    'اتنين': 2, 'اثنين': 2, 'ثنين': 2, 'حبتين': 2, 'كيلوين': 2,
+    'تلاته': 3, 'ثلاثه': 3, 'تلات': 3, 'ثلاث': 3,
+    'اربعه': 4, 'اربع': 4, 'خمسه': 5, 'خمس': 5,
+    'سته': 6, 'ست': 6, 'سبعه': 7, 'سبع': 7,
+    'تمانيه': 8, 'ثمانيه': 8, 'تسعه': 9, 'تسع': 9, 'عشره': 10, 'عشر': 10,
+    'نص': 0.5, 'نصف': 0.5, 'ربع': 0.25, 'تلت': 0.333, 'ثلث': 0.333
+  };
+
+  // Detect price-based request: e.g., "ب 10000" or "بـ 15000"
+  let targetPrice = null;
+  const priceMatch = text.match(/(?:^|\s)ب(?:\s*)(\d+(?:\.\d+)?)/);
+  if (priceMatch) {
+    targetPrice = parseFloat(priceMatch[1]);
+    text = text.replace(priceMatch[0], ' ');
+  }
+
+  let qty = null;
+  const numMatch = text.match(/\b(\d+(?:\.\d+)?)\b/);
+  if (numMatch) {
+    qty = parseFloat(numMatch[1]);
+    text = text.replace(numMatch[0], ' ');
+  } else {
+    for (const [w, v] of Object.entries(wordNums)) {
+      const re = new RegExp(`(?:^|\\s)${w}(?:\\s|$)`);
+      if (re.test(text)) {
+        qty = v;
+        text = text.replace(re, ' ');
+        break;
+      }
+    }
+  }
+
+  const stopWords = ['اعطيني', 'عطيني', 'بدي', 'حطلي', 'سجل', 'ضيف', 'اضف', 'كيلو', 'غرام', 'جرام', 'ليره', 'سوري', 'دولار', 'لو', 'سمحت', 'كمان', 'من', 'على', 'في'];
+  const cleanTokens = text.split(' ').filter(t => t && !stopWords.includes(t));
+  return { qty: qty || 1, targetPrice, itemQuery: cleanTokens.join(' ') };
+}
+
+function matchVoiceTranscriptToItems(transcript) {
+  const parts = String(transcript || '')
+    .split(/[,،\n]+|\s+و\s+|\s+كمان\s+/)
+    .map(p => p.trim())
+    .filter(Boolean);
+
+  const added = [];
+  const cart = getActiveCart();
+
+  parts.forEach(part => {
+    const { qty, targetPrice, itemQuery } = parseSpokenQtyOrPrice(part);
+    if (!itemQuery) return;
+    const qTokens = itemQuery.split(' ').filter(Boolean);
+
+    let bestItem = null;
+    let bestScore = 0;
+    state.items.forEach(it => {
+      const normName = normalizeArabicForVoice(it.name);
+      if (normName === itemQuery) { bestItem = it; bestScore = 100; return; }
+      let score = 0;
+      if (normName.includes(itemQuery)) score += 60;
+      qTokens.forEach(tk => {
+        if (tk.length >= 2 && normName.includes(tk)) score += 25;
+      });
+      if (score > bestScore) { bestScore = score; bestItem = it; }
+    });
+
+    if (bestItem && bestScore >= 25) {
+      const unitPrice = convertPrice(bestItem.sellPrice, bestItem.sellCurrency, cart.currency);
+      let finalQty = qty;
+      if (targetPrice && unitPrice > 0) {
+        finalQty = round3(targetPrice / unitPrice);
+      }
+      const existing = cart.lines.find(l => l.itemId === bestItem.id);
+      if (existing) existing.qty = round3(existing.qty + finalQty);
+      else cart.lines.push({ itemId: bestItem.id, name: bestItem.name, qty: finalQty, unitPrice });
+      added.push(`${bestItem.name} (${finalQty})`);
+    }
+  });
+
+  if (added.length) {
+    renderPosLines();
+    toast('🎤 تم إضافة: ' + added.join(' • '));
+  }
+  return added;
+}
+
+function openVoiceSaleModal() {
+  _voiceTranscript = '';
+  _voiceChunks = [];
+  openGenericModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-black text-lg text-indigo-950">🎤 بيع بالصوت الذكي (عزل الضجيج)</h3>
+        <button onclick="stopSmartVoiceSale(true)" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-sm font-bold text-indigo-950 space-y-1">
+        <div>🎙️ تكلّم بوضوح بأسماء المواد والكميات أو المبالغ، مثلاً:</div>
+        <div class="text-indigo-700">"٢ كيلو سكر، علبة زيت، بـ ١٠ آلاف جبنة"</div>
+        <div class="text-xs text-slate-600">يتم تطبيق فلتر عزل الضجيج (120Hz–3800Hz) والتركيز على أسماء المواد تلقائياً.</div>
+      </div>
+      <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+        <div id="voiceMeterBar" class="h-full bg-emerald-500 transition-all duration-75" style="width:0%"></div>
+      </div>
+      <textarea id="voiceTranscriptBox" rows="3" placeholder="سيظهر النص الملتقط هنا... أو يمكنك تعديله يدوياً" class="soft-input w-full text-base"></textarea>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="voiceStopBtn" onclick="stopSmartVoiceSale(false)" class="py-3 rounded-xl bg-rose-600 text-white font-black text-base">⏹️ إيقاف ومعالجة</button>
+        <button onclick="applyVoiceTextManual()" class="py-3 rounded-xl bg-emerald-700 text-white font-black text-base">✅ إضافة للفاتورة</button>
+      </div>
+    </div>
+  `);
+  startSmartVoiceCapture();
+}
+
+async function startSmartVoiceCapture() {
+  try {
+    _voiceStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    _voiceCtx = new AudioCtx();
+    const src = _voiceCtx.createMediaStreamSource(_voiceStream);
+
+    // Bandpass noise reduction for human voice (120Hz - 3800Hz) + Compressor
+    const hp = _voiceCtx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 120;
+    const lp = _voiceCtx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 3800;
+    const comp = _voiceCtx.createDynamicsCompressor();
+    const analyser = _voiceCtx.createAnalyser();
+    analyser.fftSize = 256;
+    const dest = _voiceCtx.createMediaStreamDestination();
+
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(comp);
+    comp.connect(analyser);
+    comp.connect(dest);
+
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      if (!_voiceCtx) return;
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const rms = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 320));
+      const bar = document.getElementById('voiceMeterBar');
+      if (bar) bar.style.width = rms + '%';
+      _voiceAnimId = requestAnimationFrame(tick);
+    };
+    tick();
+
+    if (window.MediaRecorder) {
+      _voiceRecorder = new MediaRecorder(dest.stream);
+      _voiceRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) _voiceChunks.push(e.data); };
+      _voiceRecorder.start();
+    }
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR) {
+      _voiceRecognition = new SR();
+      _voiceRecognition.lang = 'ar-SY';
+      _voiceRecognition.continuous = true;
+      _voiceRecognition.interimResults = true;
+      _voiceRecognition.onresult = (e) => {
+        let full = '';
+        for (let i = 0; i < e.results.length; i++) full += e.results[i][0].transcript + ' ';
+        _voiceTranscript = full.trim();
+        const box = document.getElementById('voiceTranscriptBox');
+        if (box) box.value = _voiceTranscript;
+      };
+      _voiceRecognition.onerror = () => {};
+      _voiceRecognition.start();
+    }
+  } catch (err) {
+    toast('تعذر فتح الميكروفون — يمكنك كتابة المواد في المربع', true);
+  }
+}
+
+async function stopSmartVoiceSale(cancelOnly) {
+  if (_voiceAnimId) { cancelAnimationFrame(_voiceAnimId); _voiceAnimId = null; }
+  try { if (_voiceRecognition) _voiceRecognition.stop(); } catch (_) {}
+  try {
+    if (_voiceRecorder && _voiceRecorder.state !== 'inactive') {
+      await new Promise(res => { _voiceRecorder.onstop = res; _voiceRecorder.stop(); });
+    }
+  } catch (_) {}
+  try { if (_voiceStream) _voiceStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+  try { if (_voiceCtx) _voiceCtx.close(); } catch (_) {}
+  _voiceStream = null; _voiceCtx = null; _voiceRecognition = null;
+
+  if (cancelOnly) { closeGenericModal(); return; }
+
+  const box = document.getElementById('voiceTranscriptBox');
+  const txt = (box?.value || _voiceTranscript || '').trim();
+  if (txt) {
+    const added = matchVoiceTranscriptToItems(txt);
+    if (added.length) { closeGenericModal(); return; }
+  }
+
+  // Fallback to Gemini Audio AI if audio recorded and local speech didn't match
+  if (_voiceChunks.length) {
+    toast('🤖 جاري عزل الضجيج واستخراج المواد بالذكاء الاصطناعي...');
+    const blob = new Blob(_voiceChunks, { type: _voiceChunks[0].type || 'audio/webm' });
+    const b64 = await new Promise(res => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result).split(',')[1] || '');
+      fr.readAsDataURL(blob);
+    });
+    const itemNames = state.items.slice(0, 120).map(i => i.name).join('، ');
+    try {
+      const resp = await fetch(`${WORKER_URL}/api/public/gemini`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gemini-3.5-flash-lite',
+          contents: [{
+            parts: [
+              { text: `استخرج من الصوت فقط أسماء المواد والكميات أو المبالغ (مثل: 2 سكر، بـ 10000 جبنة) وتجاهل الضجيج. قائمة المواد المتوفرة: ${itemNames}. أعد سطراً واحداً مفصولاً بفاصلة.` },
+              { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } }
+            ]
+          }]
+        })
+      });
+      const data = await resp.json();
+      const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (aiText && box) box.value = aiText;
+      if (aiText) {
+        const added = matchVoiceTranscriptToItems(aiText);
+        if (added.length) { closeGenericModal(); return; }
+      }
+    } catch (_) {}
+  }
+  toast('لم يتم التعرف على مادة مطابقة — عدّل النص يدوياً واضغط إضافة', true);
+}
+
+function applyVoiceTextManual() {
+  const txt = (document.getElementById('voiceTranscriptBox')?.value || '').trim();
+  if (!txt) return toast('أدخل أو سجّل أسماء المواد أولاً', true);
+  const added = matchVoiceTranscriptToItems(txt);
+  if (added.length) closeGenericModal();
+  else toast('لم تطابق أي مادة في المستودع — تأكد من الأسماء', true);
 }
