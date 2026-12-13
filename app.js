@@ -230,6 +230,8 @@ function switchTab(tab) {
     document.getElementById(`tab-${t}`)?.classList.toggle('hidden', t !== tab);
     document.getElementById(`nav-${t}`)?.classList.toggle('active', t === tab);
   });
+  const strip = document.getElementById('dashSummaryStrip');
+  if (strip) strip.classList.toggle('hidden', tab === 'pos' || tab === 'settings');
   if (tab === 'pos') renderPosAll();
   if (tab === 'items') renderItemsList();
   if (tab === 'finance') renderFinanceTab();
@@ -552,6 +554,8 @@ function renderPosAll() {
   partySel.innerHTML = `<option value="">${cart.payMode === 'credit' ? 'اختر الطرف (مطلوب للآجل)...' : 'زبون نقدي / عام'}</option>` +
     state.parties.map(p => `<option value="${p.id}">${esc(p.name)} (${p.role === 'supplier' ? 'مورد' : 'زبون'})</option>`).join('');
   partySel.value = cart.partyId || '';
+  partySel.classList.toggle('border-amber-500', cart.payMode === 'credit');
+  partySel.classList.toggle('bg-amber-50', cart.payMode === 'credit');
 
   renderPosCategoryChips();
   renderPosQuickGrid();
@@ -1774,11 +1778,18 @@ function toggleCashierFocusMode() {
   _cashierFocus = !_cashierFocus;
   const hdr = document.querySelector('header');
   const nav = document.querySelector('nav');
-  const btn = document.getElementById('btnCashierFocus');
+  const exitBar = document.getElementById('cashierExitBar');
   if (hdr) hdr.classList.toggle('hidden', _cashierFocus);
   if (nav) nav.classList.toggle('hidden', _cashierFocus);
-  document.body.style.paddingBottom = _cashierFocus ? '16px' : '86px';
-  if (btn) btn.textContent = _cashierFocus ? '↩️ إظهار القوائم والشريط' : '🖥️ شاشة الكاشير الكاملة (وضع البيع)';
+  if (exitBar) exitBar.classList.toggle('hidden', !_cashierFocus);
+  document.body.style.paddingBottom = _cashierFocus ? '18px' : '86px';
+  try {
+    if (_cashierFocus && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else if (!_cashierFocus && document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  } catch (_) {}
   document.getElementById('posBarcodeInput')?.focus();
 }
 
@@ -1864,4 +1875,114 @@ function testThermalPrint() {
     lines: [{ name: 'مادة تجريبية 1', qty: 2, unitPrice: 15000 }],
     discount: 0, finalTotal: 30000
   });
+}
+
+
+// ==================== DEDICATED PURCHASE INVOICE MODAL ====================
+let _purLines = [];
+function openPurchaseInvoiceModal() {
+  _purLines = [];
+  const suppliers = state.parties.filter(p => p.role === 'supplier');
+  const allParties = suppliers.length ? suppliers : state.parties;
+  openGenericModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-black text-lg text-teal-950">📦 فاتورة شراء / مرتجع شراء</h3>
+        <button onclick="closeGenericModal()" class="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <select id="purDocType" class="soft-input text-sm"><option value="purchase">شراء</option><option value="purchase_return">مرتجع شراء</option></select>
+        <select id="purPayMode" class="soft-input text-sm"><option value="cash">نقدي</option><option value="credit">دين (ذمم)</option></select>
+        <select id="purCur" class="soft-input text-sm"><option value="USD">دولار ($)</option><option value="SYP">ل.س</option></select>
+      </div>
+      <select id="purPartyId" class="soft-input w-full text-sm">
+        <option value="">مورد نقدي / عام</option>
+        ${allParties.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}
+      </select>
+      <div class="flex gap-2">
+        <select id="purAddItemId" class="soft-input flex-1 text-sm">
+          ${state.items.map(it => `<option value="${it.id}">${esc(it.name)}</option>`).join('')}
+        </select>
+        <button type="button" onclick="addPurchaseModalLine()" class="px-3 py-2 rounded-xl bg-teal-700 text-white font-bold text-sm">+ إضافة</button>
+      </div>
+      <div id="purLinesBox" class="space-y-2 max-h-52 overflow-y-auto"></div>
+      <div class="flex justify-between font-black text-base border-t pt-2">
+        <span>الإجمالي:</span>
+        <span id="purTotalLbl" class="num text-teal-800">0</span>
+      </div>
+      <button onclick="savePurchaseModalInvoice()" class="w-full py-3 rounded-xl bg-teal-800 text-white font-black text-base">✅ تثبيت فاتورة الشراء</button>
+    </div>
+  `);
+  renderPurchaseModalLines();
+}
+function addPurchaseModalLine() {
+  const id = document.getElementById('purAddItemId')?.value;
+  const cur = document.getElementById('purCur')?.value || 'USD';
+  const it = state.items.find(x => x.id === id);
+  if (!it) return toast('أضف أصنافاً أولاً', true);
+  const price = convertPrice(it.costPrice, it.costCurrency, cur);
+  const ex = _purLines.find(l => l.itemId === id);
+  if (ex) ex.qty += 1;
+  else _purLines.push({ itemId: it.id, name: it.name, qty: 1, unitPrice: price });
+  renderPurchaseModalLines();
+}
+function renderPurchaseModalLines() {
+  const cur = document.getElementById('purCur')?.value || 'USD';
+  const box = document.getElementById('purLinesBox');
+  if (!box) return;
+  if (!_purLines.length) {
+    box.innerHTML = `<div class="text-center text-sm text-slate-400 py-3">اختر مادة واضغط + إضافة</div>`;
+  } else {
+    box.innerHTML = _purLines.map((l, i) => `
+      <div class="p-2 rounded-xl bg-slate-50 border flex items-center gap-2 text-sm">
+        <span class="font-bold flex-1 truncate">${esc(l.name)}</span>
+        <input type="number" step="any" value="${l.qty}" onchange="_purLines[${i}].qty=Math.max(0,num(this.value));renderPurchaseModalLines()" class="soft-input num w-16 py-1 text-center text-sm" />
+        <input type="number" step="any" value="${l.unitPrice}" onchange="_purLines[${i}].unitPrice=Math.max(0,num(this.value));renderPurchaseModalLines()" class="soft-input num w-24 py-1 text-center text-sm" />
+        <button onclick="_purLines.splice(${i},1);renderPurchaseModalLines()" class="text-rose-600 font-bold">✕</button>
+      </div>
+    `).join('');
+  }
+  const total = _purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+  const lbl = document.getElementById('purTotalLbl');
+  if (lbl) lbl.textContent = fmtMoney(total, cur);
+}
+function savePurchaseModalInvoice() {
+  if (!_purLines.length) return toast('أضف مادة واحدة على الأقل', true);
+  const docType = document.getElementById('purDocType').value;
+  const payMode = document.getElementById('purPayMode').value;
+  const cur = document.getElementById('purCur').value;
+  const partyId = document.getElementById('purPartyId').value;
+  if (payMode === 'credit' && !partyId) return toast('اختر المورد للفاتورة الآجلة', true);
+  const party = state.parties.find(p => p.id === partyId);
+  const total = cur === 'USD' ? round2(_purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0)) : roundSyp(_purLines.reduce((s, l) => s + l.qty * l.unitPrice, 0));
+  const rate = num(state.settings.exchangeRate) || 15000;
+  const nowDate = todayISO();
+
+  _purLines.forEach(l => {
+    const it = state.items.find(x => x.id === l.itemId);
+    if (!it) return;
+    if (docType === 'purchase') {
+      it.stock = round2(it.stock + l.qty);
+      it.costPrice = l.unitPrice;
+      it.costCurrency = cur;
+    } else {
+      it.stock = round2(it.stock - l.qty);
+    }
+    state.movements.unshift({ id: uid('mov'), date: nowDate, itemId: it.id, itemName: it.name, kind: docType, qtyDelta: docType === 'purchase' ? l.qty : -l.qty, afterStock: it.stock, note: party ? party.name : 'شراء' });
+  });
+
+  if (payMode === 'cash') {
+    const sign = docType === 'purchase' ? -1 : 1;
+    state.cashbox[cur] = cur === 'USD' ? round2(state.cashbox.USD + sign * total) : roundSyp(state.cashbox.SYP + sign * total);
+  } else if (party) {
+    const sign = docType === 'purchase' ? -1 : 1;
+    if (cur === 'USD') party.balanceUsd = round2(num(party.balanceUsd) + sign * total);
+    else party.balanceSyp = roundSyp(num(party.balanceSyp) + sign * total);
+  }
+
+  state.invoices.unshift({ id: uid('inv'), date: nowDate, docType, payMode, currency: cur, rate, partyId, partyName: party ? party.name : 'مورد نقدي', lines: JSON.parse(JSON.stringify(_purLines)), subtotal: total, discountMode: 'amount', discountValue: 0, discount: 0, finalTotal: total, cogsUsd: 0, note: '' });
+  saveState();
+  closeGenericModal();
+  renderItemsList();
+  toast('✅ تم تسجيل فاتورة الشراء وتحديث المخزون والصندوق');
 }
