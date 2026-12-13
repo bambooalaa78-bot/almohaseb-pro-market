@@ -128,7 +128,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 id="headerShopName" class="font-black text-lg sm:text-xl truncate">المحاسب برو — ماركت</h1>
-            <span class="text-xs bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v7</span>
+            <span class="text-xs bg-amber-400 text-slate-950 font-black px-2.5 py-0.5 rounded-full shrink-0">v8</span>
           </div>
           <div class="text-sm text-emerald-200 flex items-center gap-2 flex-wrap">
             <span>الصرف: <b id="hdrRate" class="num text-amber-300">15,000</b> ل.س/$</span>
@@ -300,6 +300,7 @@
             <button onclick="openSmartImportModal()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-base">📥 استيراد Excel ذكي</button>
             <button onclick="openOpeningStockModal()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-base">📋 بضاعة أول المدة</button>
             <button onclick="openStocktakeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-bold text-base">🔍 جرد مستودع</button>
+            <button onclick="openSpoilageModal()" class="px-3 py-2 rounded-xl bg-rose-700 text-white font-bold text-base">🗑️ إتلاف / مسحوبات</button>
           </div>
         </div>
 
@@ -594,6 +595,10 @@
         <div>
           <label class="text-base font-bold text-slate-600">حد التنبيه للنواقص</label>
           <input id="itemMinStockInput" type="number" step="any" class="soft-input num w-full mt-1" value="5" />
+        </div>
+        <div>
+          <label class="text-base font-bold text-slate-600">تاريخ انتهاء الصلاحية (اختياري)</label>
+          <input id="itemExpiryInput" type="date" class="soft-input num w-full mt-1" />
         </div>
       </div>
 
